@@ -22,6 +22,7 @@ import { RECIPIENTS_KEY, parseStoredRecipients } from '@/lib/notificationRecipie
 import { consoleRenderers } from '@/lib/consoleRenderers';
 import type { SubmissionEditState } from '@/lib/submissionUpdatePayload';
 import { ConsoleHeader } from '@/components/quote/ConsoleHeader';
+import { quoteWorkflowContext, type WorkflowTimestamps } from '@/lib/workflow/quoteStatusMachine';
 import { runOutputAction, type OutputAction } from '@/lib/consoleActions';
 import { SectionGroup } from '@/components/quote/SectionGroup';
 import { isSaveKey, lineAnchor, sectionAnchor } from '@/components/quote/consoleCells';
@@ -288,6 +289,14 @@ export default function QuoteConsole() {
           onBack={onBack}
           onAction={onAction}
           onEditBuyer={() => setEditOpen(true)}
+          // Status workflow (src/lib/workflow/quoteStatusMachine.ts): next steps + guards from the loaded lines.
+          workflow={row ? {
+            submissionId: row.id,
+            timestamps: row as unknown as Partial<WorkflowTimestamps>,
+            context: quoteWorkflowContext({ loading: q.loading, error: q.loadError, lines: q.lines, gstRate: dyn.loaded && !dyn.error ? dyn.gstRate : null }),
+            onChanged: (c) => setRow((prev) => (prev ? { ...prev, status: c.status, ...c.timestamps, ...(c.updatedAt ? { updated_at: c.updatedAt } : {}) } as Row : prev)),
+            onConflict: () => { void loadRow(); },
+          } : undefined}
         />
 
         <div className="flex items-start gap-4">

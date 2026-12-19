@@ -1,24 +1,16 @@
-import { useState } from 'react';
-import { useRole } from '@/hooks/useRole';
-import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from '@/components/ui/tooltip';
-import { CheckCircle, Clock, FileText, Send, Loader2 } from 'lucide-react';
-import { supabase } from '@/integrations/supabase/client';
-import { toast } from 'sonner';
+// Submissions page status control. What it offers comes from the workflow machine (src/lib/workflow/
+// quoteStatusMachine.ts): only the next steps the status allows, disabled with the reason when a precondition fails
+// (lines loading, not itemised, unpriced / pending lines). The write is applyStaffStatusEvent (same columns as before).
+import { useNavigate } from 'react-router-dom';
 import { format, parseISO } from 'date-fns';
+import { Check, Loader2 } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
+import { QuoteStatusChip } from '@/components/quote/QuoteStatusChip';
+import { useStaffStatusAction } from '@/hooks/useStaffStatusAction';
+import { useSubmissionWorkflowContext } from '@/hooks/useSubmissionWorkflowContext';
+import { normalizeQuoteStatus, quoteStatusRank } from '@/lib/quoteStatus';
+import { allowedStaffActions, QUOTE_STATUS_OPTIONS, statusDescription } from '@/lib/workflow/quoteStatusMachine';
 import { cn } from '@/lib/utils';
 
 interface StatusTimestamps {
@@ -36,236 +28,106 @@ interface StatusWorkflowControlProps {
   onStatusChange: (newStatus: string, timestamps: Partial<StatusTimestamps>, updatedAt?: string) => void;
 }
 
-const STATUS_CONFIG = [
-  { 
-    value: 'submitted', 
-    label: 'Submitted', 
-    icon: Send, 
-    color: 'bg-info text-info-foreground',
-    description: 'Initial submission received'
-  },
-  { 
-    value: 'reviewed', 
-    label: 'Reviewed', 
-    icon: FileText, 
-    color: 'bg-primary text-primary-foreground',
-    description: 'Selection reviewed by admin'
-  },
-  { 
-    value: 'quoted', 
-    label: 'Quoted', 
-    icon: Clock, 
-    color: 'bg-warning text-warning-foreground',
-    description: 'Quote sent to buyer'
-  },
-  { 
-    value: 'completed', 
-    label: 'Completed', 
-    icon: CheckCircle, 
-    color: 'bg-success text-success-foreground',
-    description: 'Order finalized'
-  },
-];
+/** The milestones shown on the timeline (draft is before the workflow starts). */
+const STEPS = QUOTE_STATUS_OPTIONS.filter((o) => o.value !== 'draft');
 
-export function StatusWorkflowControl({ 
-  submissionId, 
-  currentStatus, 
-  timestamps,
-  createdAt,
-  onStatusChange 
-}: StatusWorkflowControlProps) {
-  // QuickBooks is admin-only (spec §6.9): staff status changes never call qbo-sync-submission.
-  const { isAdmin } = useRole();
-  const [updating, setUpdating] = useState(false);
+const fmt = (ts: string | null | undefined) => (ts ? format(parseISO(ts), 'MMM d, yyyy h:mm a') : null);
 
-  const handleStatusChange = async (newStatus: string) => {
-    if (newStatus === currentStatus) return;
-    
-    setUpdating(true);
-    try {
-      const now = new Date().toISOString();
-      const newTimestamps: Partial<StatusTimestamps> = {};
-      
-      // Set appropriate timestamp based on new status
-      switch (newStatus) {
-        case 'reviewed':
-          if (!timestamps.reviewed_at) newTimestamps.reviewed_at = now;
-          break;
-        case 'quoted':
-          if (!timestamps.reviewed_at) newTimestamps.reviewed_at = now;
-          if (!timestamps.quoted_at) newTimestamps.quoted_at = now;
-          break;
-        case 'completed':
-          if (!timestamps.reviewed_at) newTimestamps.reviewed_at = now;
-          if (!timestamps.quoted_at) newTimestamps.quoted_at = now;
-          if (!timestamps.completed_at) newTimestamps.completed_at = now;
-          break;
-      }
+export function StatusWorkflowControl({ submissionId, currentStatus, timestamps, createdAt, onStatusChange }: StatusWorkflowControlProps) {
+  const navigate = useNavigate();
+  const { context } = useSubmissionWorkflowContext(submissionId);
+  const actions = allowedStaffActions(currentStatus, context);
+  const { run, running, confirmDialog } = useStaffStatusAction({
+    submissionId, currentStatus, timestamps, context,
+    onChanged: (c) => onStatusChange(c.status, c.timestamps, c.updatedAt),
+    onSendForSignature: () => navigate(`/admin/quotes/${submissionId}#documents`),
+  });
 
-      const { data, error } = await supabase
-        .from('buyer_selections')
-        .update({
-          status: newStatus,
-          ...newTimestamps,
-        })
-        .eq('id', submissionId)
-        .select('updated_at')
-        .maybeSingle();
-
-      if (error) throw error;
-
-      onStatusChange(newStatus, newTimestamps, data?.updated_at ?? undefined);
-      toast.success(`Status updated to ${newStatus}`);
-
-      // Auto-sync to QuickBooks when entering 'quoted' state.
-      if (newStatus === 'quoted' && !isAdmin) {
-        toast.info('An admin will sync this quote to QuickBooks.');
-      } else if (newStatus === 'quoted') {
-        toast.info('Syncing to QuickBooks…');
-        supabase.functions.invoke('qbo-sync-submission', {
-          body: { submission_id: submissionId },
-        }).then(({ data, error: syncErr }) => {
-          if (syncErr || (data as { error?: string })?.error) {
-            const msg = syncErr?.message || (data as { error?: string })?.error || 'Unknown error';
-            toast.error('QuickBooks sync failed', { description: msg });
-          } else {
-            const docNum = (data as { doc_number?: string })?.doc_number;
-            toast.success('QuickBooks Estimate created', {
-              description: docNum ? `Estimate #${docNum}` : undefined,
-            });
-          }
-        });
-      }
-    } catch (error: any) {
-      toast.error('Failed to update status', {
-        description: error.message,
-      });
-    } finally {
-      setUpdating(false);
-    }
-  };
-
-  const currentIndex = STATUS_CONFIG.findIndex(s => s.value === currentStatus);
-
-  const formatTimestamp = (ts: string | null) => {
-    if (!ts) return null;
-    return format(parseISO(ts), 'MMM d, yyyy h:mm a');
+  const known = normalizeQuoteStatus(currentStatus) !== null;
+  const rank = quoteStatusRank(currentStatus);
+  const when: Record<string, string | null> = {
+    submitted: createdAt, reviewed: timestamps.reviewed_at, quoted: timestamps.quoted_at, completed: timestamps.completed_at,
   };
 
   return (
     <div className="space-y-4">
-      {/* Status Timeline */}
-      <div className="flex items-center justify-between">
-        <TooltipProvider>
-          {STATUS_CONFIG.map((status, index) => {
-            const isActive = status.value === currentStatus;
-            const isPast = index < currentIndex;
-            const StatusIcon = status.icon;
-            
-            let timestamp: string | null = null;
-            switch (status.value) {
-              case 'submitted':
-                timestamp = createdAt;
-                break;
-              case 'reviewed':
-                timestamp = timestamps.reviewed_at;
-                break;
-              case 'quoted':
-                timestamp = timestamps.quoted_at;
-                break;
-              case 'completed':
-                timestamp = timestamps.completed_at;
-                break;
-            }
+      <div className="flex items-center gap-2">
+        <QuoteStatusChip status={currentStatus} />
+        <span className="text-xs text-muted-foreground">{statusDescription(currentStatus)}</span>
+      </div>
 
+      {/* Timeline: milestones reached and when. Read-only; the actions below are the only way to move. */}
+      <TooltipProvider>
+        <ol className="flex flex-wrap items-center gap-1 text-xs" aria-label="Status timeline">
+          {STEPS.map((s, i) => {
+            const stepRank = quoteStatusRank(s.value);
+            const reached = known && stepRank <= rank;
+            const current = known && stepRank === rank;
             return (
-              <div key={status.value} className="flex items-center">
+              <li key={s.value} className="flex items-center gap-1">
                 <Tooltip>
                   <TooltipTrigger asChild>
-                    <div
+                    <span
+                      tabIndex={0}
+                      aria-current={current ? 'step' : undefined}
                       className={cn(
-                        'flex items-center gap-2 px-3 py-2 rounded-lg transition-colors cursor-pointer',
-                        isActive && status.color,
-                        isPast && 'bg-muted text-muted-foreground',
-                        !isActive && !isPast && 'bg-muted/50 text-muted-foreground/50'
+                        'inline-flex items-center gap-1 rounded-md px-2 py-1 font-medium',
+                        current ? 'bg-primary text-primary-foreground' : reached ? 'bg-muted text-foreground' : 'text-muted-foreground',
                       )}
-                      onClick={() => !updating && handleStatusChange(status.value)}
                     >
-                      {updating && isActive ? (
-                        <Loader2 className="w-4 h-4 animate-spin" />
-                      ) : (
-                        <StatusIcon className="w-4 h-4" />
-                      )}
-                      <span className="text-sm font-medium hidden sm:inline">{status.label}</span>
-                    </div>
+                      {reached && !current && <Check aria-hidden className="h-3 w-3" />}
+                      {s.label}
+                    </span>
                   </TooltipTrigger>
                   <TooltipContent side="bottom">
-                    <p className="font-medium">{status.label}</p>
-                    <p className="text-xs text-muted-foreground">{status.description}</p>
-                    {timestamp && (
-                      <p className="text-xs mt-1">{formatTimestamp(timestamp)}</p>
-                    )}
+                    <p className="font-medium">{s.label}</p>
+                    <p className="text-xs text-muted-foreground">{statusDescription(s.value)}</p>
+                    {fmt(when[s.value]) && <p className="mt-1 text-xs tabular-nums">{fmt(when[s.value])}</p>}
                   </TooltipContent>
                 </Tooltip>
-                
-                {index < STATUS_CONFIG.length - 1 && (
-                  <div className={cn(
-                    'w-8 h-0.5 mx-1',
-                    index < currentIndex ? 'bg-primary' : 'bg-muted'
-                  )} />
-                )}
-              </div>
+                {i < STEPS.length - 1 && <span aria-hidden className={cn('h-px w-4', reached && stepRank < rank ? 'bg-primary' : 'bg-border')} />}
+              </li>
             );
           })}
-        </TooltipProvider>
-      </div>
+        </ol>
+      </TooltipProvider>
 
-      {/* Timestamps Display */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
-        <div className="p-2 rounded bg-muted/30">
-          <p className="text-muted-foreground">Submitted</p>
-          <p className="font-medium">{formatTimestamp(createdAt)}</p>
-        </div>
-        {timestamps.reviewed_at && (
-          <div className="p-2 rounded bg-muted/30">
-            <p className="text-muted-foreground">Reviewed</p>
-            <p className="font-medium">{formatTimestamp(timestamps.reviewed_at)}</p>
+      <dl className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
+        {STEPS.filter((s) => when[s.value]).map((s) => (
+          <div key={s.value} className="rounded bg-muted/30 p-2">
+            <dt className="text-muted-foreground">{s.label}</dt>
+            <dd className="font-medium tabular-nums">{fmt(when[s.value])}</dd>
           </div>
-        )}
-        {timestamps.quoted_at && (
-          <div className="p-2 rounded bg-muted/30">
-            <p className="text-muted-foreground">Quoted</p>
-            <p className="font-medium">{formatTimestamp(timestamps.quoted_at)}</p>
-          </div>
-        )}
-        {timestamps.completed_at && (
-          <div className="p-2 rounded bg-muted/30">
-            <p className="text-muted-foreground">Completed</p>
-            <p className="font-medium">{formatTimestamp(timestamps.completed_at)}</p>
-          </div>
-        )}
-      </div>
+        ))}
+      </dl>
 
-      {/* Quick Status Selector */}
-      <div className="flex items-center gap-2">
-        <span className="text-sm text-muted-foreground">Quick change:</span>
-        <Select 
-          value={currentStatus} 
-          onValueChange={handleStatusChange}
-          disabled={updating}
-        >
-          <SelectTrigger className="w-[160px]">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {STATUS_CONFIG.map(status => (
-              <SelectItem key={status.value} value={status.value}>
-                {status.label}
-              </SelectItem>
+      {!known ? (
+        <p className="text-sm text-muted-foreground">This quote has an older status value. Its status can’t be changed here.</p>
+      ) : actions.length === 0 ? (
+        <p className="text-sm text-muted-foreground">Nothing to do yet — the buyer hasn’t submitted these selections.</p>
+      ) : (
+        <div className="space-y-2">
+          <div className="flex flex-wrap gap-2">
+            {actions.map((a) => (
+              <Button
+                key={a.event}
+                size="sm"
+                variant={a.event === 'REOPEN' ? 'ghost' : a.allowed && a.writesStatus ? 'default' : 'outline'}
+                disabled={!a.allowed || running !== null}
+                title={a.reason ?? undefined}
+                onClick={() => run(a)}
+              >
+                {running === a.event && <Loader2 aria-hidden className="mr-1.5 h-4 w-4 animate-spin" />}
+                {a.label}
+              </Button>
             ))}
-          </SelectContent>
-        </Select>
-      </div>
+          </div>
+          {actions.some((a) => !a.allowed) && (
+            <p className="text-xs text-muted-foreground">{actions.find((a) => !a.allowed)?.reason}</p>
+          )}
+        </div>
+      )}
+      {confirmDialog}
     </div>
   );
 }

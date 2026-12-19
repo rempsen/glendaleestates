@@ -1,11 +1,11 @@
 import type React from 'react';
 // Meeting console header: unit · buyer · type · possession · status, and the output actions.
-import { ArrowLeft, ChevronDown, Eye, FileDown, FileText, PenLine, UserPen } from 'lucide-react';
+import { ArrowLeft, ChevronDown, Eye, FileDown, FileText, UserPen } from 'lucide-react';
 import { OUTPUT_ACTIONS, type OutputAction } from '@/lib/consoleActions';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { QuoteStatusChip } from '@/components/quote/QuoteStatusChip';
+import { StatusActionsMenu, type StatusActionsMenuProps } from '@/components/quote/StatusActionsMenu';
 
 export interface ConsoleHeaderProps {
   unitNumber: string | null;
@@ -20,6 +20,8 @@ export interface ConsoleHeaderProps {
   onBack: () => void;
   onAction: (action: OutputAction) => void;
   onEditBuyer: () => void;
+  /** Status workflow menu (next steps from the machine); omitted = chip only. */
+  workflow?: Omit<StatusActionsMenuProps, 'status'>;
 }
 
 export function ConsoleHeader(p: ConsoleHeaderProps) {
@@ -35,7 +37,7 @@ export function ConsoleHeader(p: ConsoleHeaderProps) {
           <h1 className="text-lg font-bold leading-tight">Unit {p.unitNumber ?? '…'}</h1>
           <p className="truncate text-sm text-muted-foreground">
             {facts.join(' · ')}
-            {p.status && <Badge variant="secondary" className="ml-2 align-middle capitalize">{p.status}</Badge>}
+            {p.status !== null && <QuoteStatusChip status={p.status} className="ml-2 align-middle" />}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -44,16 +46,7 @@ export function ConsoleHeader(p: ConsoleHeaderProps) {
           </Button>
           <OutputMenu kind="word" icon={<FileText className="mr-1.5 h-4 w-4" />} busy={p.busy} onAction={p.onAction} off={off} />
           <OutputMenu kind="pdf" icon={<FileDown className="mr-1.5 h-4 w-4" />} busy={p.busy} onAction={p.onAction} off={off} />
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <span tabIndex={0}>
-                <Button variant="outline" size="sm" disabled className="pointer-events-none">
-                  <PenLine className="mr-1.5 h-4 w-4" />Send for signature
-                </Button>
-              </span>
-            </TooltipTrigger>
-            <TooltipContent>Phase 2 Task 14</TooltipContent>
-          </Tooltip>
+          {p.workflow && <StatusActionsMenu {...p.workflow} status={p.status} />}
           <Button variant="secondary" size="sm" onClick={p.onEditBuyer}>
             <UserPen className="mr-1.5 h-4 w-4" />Edit buyer details
           </Button>
