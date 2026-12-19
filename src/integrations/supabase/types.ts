@@ -299,6 +299,90 @@ export type Database = {
           },
         ]
       }
+      follow_up_tasks: {
+        Row: {
+          assignee_user_id: string | null
+          client_visible: boolean
+          completed_at: string | null
+          created_at: string
+          created_by: string | null
+          details: string | null
+          due_date: string | null
+          id: string
+          legacy_id: string | null
+          priority: string
+          quote_line_id: string | null
+          status: string
+          submission_id: string
+          title: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          assignee_user_id?: string | null
+          client_visible?: boolean
+          completed_at?: string | null
+          created_at?: string
+          created_by?: string | null
+          details?: string | null
+          due_date?: string | null
+          id?: string
+          legacy_id?: string | null
+          priority?: string
+          quote_line_id?: string | null
+          status?: string
+          submission_id: string
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          assignee_user_id?: string | null
+          client_visible?: boolean
+          completed_at?: string | null
+          created_at?: string
+          created_by?: string | null
+          details?: string | null
+          due_date?: string | null
+          id?: string
+          legacy_id?: string | null
+          priority?: string
+          quote_line_id?: string | null
+          status?: string
+          submission_id?: string
+          title?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "follow_up_tasks_assignee_user_id_fkey"
+            columns: ["assignee_user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["user_id"]
+          },
+          {
+            foreignKeyName: "follow_up_tasks_quote_line_id_fkey"
+            columns: ["quote_line_id"]
+            isOneToOne: false
+            referencedRelation: "pricing_queue"
+            referencedColumns: ["line_id"]
+          },
+          {
+            foreignKeyName: "follow_up_tasks_quote_line_id_fkey"
+            columns: ["quote_line_id"]
+            isOneToOne: false
+            referencedRelation: "quote_lines"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "follow_up_tasks_submission_id_fkey"
+            columns: ["submission_id"]
+            isOneToOne: false
+            referencedRelation: "buyer_selections"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       portal_settings: {
         Row: {
           key: string

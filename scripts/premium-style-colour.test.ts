@@ -171,7 +171,7 @@ describe('Upgrades picker + migration', () => {
     expect(sql.match(/ADD COLUMN IF NOT EXISTS \w+ text,?/g)).toHaveLength(4);
     expect(sql.replace(/--.*$/gm, '')).not.toMatch(/\b(DROP|DEFAULT|UPDATE|DELETE)\b/i);
     const journal = JSON.parse(readFileSync(join(root, 'drizzle/migrations/meta/_journal.json'), 'utf8'));
-    expect(journal.entries.at(-1)).toEqual({ idx: 17, version: '7', when: 1796300000000, tag: '0017_premium_carpet_style_colour', breakpoints: true });
+    expect(journal.entries.find((e: { idx: number }) => e.idx === 17)).toEqual({ idx: 17, version: '7', when: 1796300000000, tag: '0017_premium_carpet_style_colour', breakpoints: true });
     expect(createHash('sha256').update(readFileSync(sqlPath)).digest('hex')).toHaveLength(64);
   });
 });
