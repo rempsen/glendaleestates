@@ -101,11 +101,13 @@ describe('staff events: every status × every event × every context', () => {
     expect(allowedStaffActions('', READY).map((a) => a.event)).toEqual(allowedStaffActions('submitted', READY).map((a) => a.event));
   });
 
-  test('confirmations: completing by hand and reopening a completed quote only', () => {
+  test('every move except Send can be undone by the machine (Undo toast) or is forward-only by design', () => {
     for (const s of QUOTE_STATUSES) {
       for (const a of allowedStaffActions(s, READY)) {
-        const needs = a.event === 'MARK_COMPLETED' || (a.event === 'REOPEN' && s === 'completed');
-        expect(a.confirm !== null).toBe(needs);
+        if (!a.writesStatus) continue;
+        const back = allowedStaffActions(a.to, READY).find((b) => b.writesStatus && b.to === s);
+        // MARK_QUOTED straight from submitted steps back to reviewed, not submitted: no one-step undo.
+        expect(back !== undefined).toBe(!(s === 'submitted' && a.event === 'MARK_QUOTED'));
       }
     }
   });

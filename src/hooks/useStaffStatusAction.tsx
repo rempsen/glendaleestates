@@ -1,18 +1,15 @@
-// Runs a staff status action from the workflow machine: confirmation when the action asks for one, the write
-// (applyStaffStatusEvent), the result toast, and — unchanged from StatusWorkflowControl — the admin-only QuickBooks
+// Runs a staff status action from the workflow machine: the write (applyStaffStatusEvent), a result toast with Undo
+// when the machine allows the way back (DESIGN.md: Undo, not confirm dialogs, for reversible moves), and — unchanged from StatusWorkflowControl — the admin-only QuickBooks
 // sync when a quote becomes 'quoted' (staff are told an admin will sync it; spec §6.9).
 import { useCallback, useState } from 'react';
 import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
 import { useRole } from '@/hooks/useRole';
-import {
-  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter,
-  AlertDialogHeader, AlertDialogTitle,
-} from '@/components/ui/alert-dialog';
 import { applyStaffStatusEvent } from '@/lib/workflow/applyQuoteStatus';
 import {
-  statusLabel, type QuoteWorkflowContext, type StaffAction, type WorkflowTimestamps,
+  allowedStaffActions, statusLabel, type QuoteWorkflowContext, type StaffAction, type WorkflowTimestamps,
 } from '@/lib/workflow/quoteStatusMachine';
+import { normalizeQuoteStatus } from '@/lib/quoteStatus';
 import type { QuoteStatus } from '@/lib/quoteStatus';
 
 export interface StatusChanged {
@@ -34,26 +31,32 @@ export function useStaffStatusAction(opts: {
   onSendForSignature?: () => void;
 }) {
   const { isAdmin } = useRole();
-  const [pending, setPending] = useState<StaffAction | null>(null);
   const [running, setRunning] = useState<StaffAction['event'] | null>(null);
 
-  const execute = useCallback(async (action: StaffAction) => {
+  const execute = useCallback(async (action: StaffAction, fromStatus: string | null | undefined, timestamps: Partial<WorkflowTimestamps>) => {
     if (!opts.submissionId || action.event === 'SEND_FOR_SIGNATURE') return;
+    const submissionId = opts.submissionId;
     setRunning(action.event);
     try {
       const r = await applyStaffStatusEvent(supabase as never, {
-        submissionId: opts.submissionId, currentStatus: opts.currentStatus, event: action.event,
-        context: opts.context, timestamps: opts.timestamps, nowIso: new Date().toISOString(),
+        submissionId, currentStatus: fromStatus, event: action.event,
+        context: opts.context, timestamps, nowIso: new Date().toISOString(),
       });
       if (r.ok === false) {
         if (r.reason === 'conflict') { toast.warning(r.message); opts.onConflict?.(); }
         else toast.error('Could not change the status', { description: r.message });
         return;
       }
-      const { status, ...timestamps } = r.patch;
-      opts.onChanged({ status, timestamps, updatedAt: r.updatedAt });
-      toast.success(`Status: ${statusLabel(status)}`);
-      if (status === 'quoted') afterQuoted(opts.submissionId, isAdmin);
+      const { status, ...stamped } = r.patch;
+      opts.onChanged({ status, timestamps: stamped, updatedAt: r.updatedAt });
+      // Undo = the machine's own step back to where the quote was, if it allows one.
+      const prev = normalizeQuoteStatus(fromStatus);
+      const back = allowedStaffActions(status, opts.context).find((a) => a.writesStatus && a.allowed && a.to === prev);
+      const after = { ...timestamps, ...stamped };
+      toast.success(`Status: ${statusLabel(status)}`, back ? {
+        action: { label: 'Undo', onClick: () => { void execute(back, status, after); } },
+      } : undefined);
+      if (status === 'quoted') afterQuoted(submissionId, isAdmin);
     } finally {
       setRunning(null);
     }
@@ -62,28 +65,10 @@ export function useStaffStatusAction(opts: {
   const run = useCallback((action: StaffAction) => {
     if (!action.allowed || running) return;
     if (action.event === 'SEND_FOR_SIGNATURE') { opts.onSendForSignature?.(); return; }
-    if (action.confirm) { setPending(action); return; }
-    void execute(action);
+    void execute(action, opts.currentStatus, opts.timestamps);
   }, [execute, running, opts]);
 
-  const confirmDialog = (
-    <AlertDialog open={!!pending} onOpenChange={(o) => { if (!o) setPending(null); }}>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>{pending?.label}</AlertDialogTitle>
-          <AlertDialogDescription>{pending?.confirm}</AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel>Cancel</AlertDialogCancel>
-          <AlertDialogAction onClick={() => { const a = pending; setPending(null); if (a) void execute(a); }}>
-            {pending?.label}
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
-  );
-
-  return { run, running, confirmDialog };
+  return { run, running };
 }
 
 /** QuickBooks is admin-only: staff status changes never call qbo-sync-submission. */

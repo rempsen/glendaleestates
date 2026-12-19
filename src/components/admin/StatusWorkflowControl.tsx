@@ -37,7 +37,7 @@ export function StatusWorkflowControl({ submissionId, currentStatus, timestamps,
   const navigate = useNavigate();
   const { context } = useSubmissionWorkflowContext(submissionId);
   const actions = allowedStaffActions(currentStatus, context);
-  const { run, running, confirmDialog } = useStaffStatusAction({
+  const { run, running } = useStaffStatusAction({
     submissionId, currentStatus, timestamps, context,
     onChanged: (c) => onStatusChange(c.status, c.timestamps, c.updatedAt),
     onSendForSignature: () => navigate(`/admin/quotes/${submissionId}#documents`),
@@ -127,7 +127,6 @@ export function StatusWorkflowControl({ submissionId, currentStatus, timestamps,
           )}
         </div>
       )}
-      {confirmDialog}
     </div>
   );
 }

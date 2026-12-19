@@ -3,7 +3,8 @@
 //
 //   draft ──BUYER_SUBMITTED──▶ submitted ──MARK_REVIEWED──▶ reviewed ──MARK_QUOTED*──▶ quoted ──MARK_COMPLETED──▶ completed
 //                                  └────────────MARK_QUOTED*────────────────────────────▲
-//   REOPEN (staff) steps back one: reviewed → submitted, quoted → reviewed, completed → quoted (confirmed).
+//   REOPEN (staff) steps back one: reviewed → submitted, quoted → reviewed, completed → quoted. No confirm dialogs
+//   (DESIGN.md: confirm only irreversible actions); every move offers Undo when the machine allows the way back.
 //   SEND_FOR_SIGNATURE* (staff) keeps the status; the e-sign webhook later advances it.
 //   ESIGN_SIGNED (system) moves FORWARD ONLY to esign_status_after_signed (reviewed / quoted / completed), never back.
 //   * guarded: lines loaded (lineTotalsGate), quote itemised (isItemised) and complete (snapshotRefusal: nothing
@@ -181,8 +182,6 @@ export interface StaffAction {
   allowed: boolean;
   /** Why it is refused (shown beside the disabled item); null when allowed. */
   reason: string | null;
-  /** Confirmation text for an action that is hard to undo; null = no confirmation. */
-  confirm: string | null;
   /** Changes buyer_selections.status (false only for Send for signature, which opens the Documents panel). */
   writesStatus: boolean;
 }
@@ -219,21 +218,10 @@ export function allowedStaffActions(
       to,
       allowed,
       reason: allowed ? null : quoteNotReadyReason(context) ?? 'Not available now',
-      confirm: confirmFor(type, from, to),
       writesStatus: type !== 'SEND_FOR_SIGNATURE',
     });
   }
   return out;
-}
-
-function confirmFor(type: StaffEventType, from: QuoteStatus, to: QuoteStatus): string | null {
-  if (type === 'MARK_COMPLETED') {
-    return 'Mark this quote as completed? Use this only when the buyer has signed outside the portal; a signature sent from Documents completes it automatically.';
-  }
-  if (type === 'REOPEN' && from === 'completed') {
-    return `Move this completed quote back to ${statusLabel(to)}? Signed documents stay as they are.`;
-  }
-  return null;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
