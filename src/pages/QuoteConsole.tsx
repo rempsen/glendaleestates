@@ -22,11 +22,13 @@ import { RECIPIENTS_KEY, parseStoredRecipients } from '@/lib/notificationRecipie
 import { consoleRenderers } from '@/lib/consoleRenderers';
 import type { SubmissionEditState } from '@/lib/submissionUpdatePayload';
 import { ConsoleHeader } from '@/components/quote/ConsoleHeader';
+import { quoteWorkflowContext, type WorkflowTimestamps } from '@/lib/workflow/quoteStatusMachine';
 import { runOutputAction, type OutputAction } from '@/lib/consoleActions';
 import { SectionGroup } from '@/components/quote/SectionGroup';
 import { isSaveKey, lineAnchor, sectionAnchor } from '@/components/quote/consoleCells';
 import { AddLineMenu } from '@/components/quote/AddLineMenu';
 import { NotesPanels } from '@/components/quote/NotesPanels';
+import { TasksPanel } from '@/components/quote/TasksPanel';
 import { ClientNotesPanel, type ClientNoteSaveOutcome } from '@/components/quote/ClientNotesPanel';
 import { isClientNotesConflict, CLIENT_NOTES_CONFLICT_MESSAGE, saveClientNotes, type ClientNotesPatch } from '@/lib/clientNotes';
 import { FOLLOWUPS_CONFLICT_MESSAGE, saveNotes, type NotesPatch } from '@/lib/followUps';
@@ -34,6 +36,12 @@ import { DocumentsPanel } from '@/components/quote/DocumentsPanel';
 import { ItemiseBanner } from '@/components/quote/ItemiseBanner';
 import { ALREADY_ITEMISED_TEXT, consoleItemiseState, itemiseSubmission, ITEMISE_LOCKED_REASON } from '@/lib/itemiseQuote';
 import { RunningTotal } from '@/components/quote/RunningTotal';
+// Console upgrade: line inspector, notes timeline, palette commands.
+import { LineInspector } from '@/components/quote/LineInspector';
+import { NotesTimeline } from '@/components/quote/NotesTimeline';
+import { useConsoleCommands } from '@/hooks/useConsoleCommands';
+import { inspectedLineId, neighbourLineId } from '@/lib/lineInspector';
+import { Skeleton } from '@/components/ui/skeleton';
 import { SubmissionEditor } from '@/components/admin/SubmissionEditor';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
@@ -140,6 +148,20 @@ export default function QuoteConsole() {
     return m;
   }, [q.lines]);
 
+  // Line inspector: display order across sections; the open line closes itself if it disappears (removed / reloaded).
+  const ordered = useMemo(() => SECTION_ORDER.flatMap((s) => bySection.get(s) ?? []), [bySection]);
+  const orderedIds = useMemo(() => ordered.map((l) => l.id), [ordered]);
+  const [inspectId, setInspectId] = useState<string | null>(null);
+  const openId = inspectedLineId(orderedIds, inspectId);
+  const inspected = openId ? ordered[orderedIds.indexOf(openId)] : null;
+  const navigateInspector = useCallback((dir: -1 | 1) => {
+    const next = neighbourLineId(orderedIds, openId, dir);
+    if (!next) return;
+    setInspectId(next);
+    document.getElementById(lineAnchor(next))?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }, [orderedIds, openId]);
+  const [addLineSignal, setAddLineSignal] = useState<{ section: Section; n: number } | null>(null);
+
   // ⌘/Ctrl+S saves now. Cells commit their draft on the same keydown before this handler runs.
   // Deep link #line-<id> (pricing queue, Teams card): scroll to the row once it has rendered and flash it.
   const location = useLocation();
@@ -155,6 +177,16 @@ export default function QuoteConsole() {
     // No cleanup: the effect re-runs on every line change and must not cancel the un-highlight.
     window.setTimeout(() => el.classList.remove('ring-2', 'ring-amber-500'), 2500);
   }, [location.hash, q.lines]);
+
+  // Deep link #documents (Submissions page "Send for signature…"): scroll once the page has rendered.
+  const scrolledToDocuments = useRef(false);
+  useEffect(() => {
+    if (location.hash !== '#documents' || scrolledToDocuments.current || !row) return;
+    const el = document.getElementById('documents');
+    if (!el) return;
+    scrolledToDocuments.current = true;
+    requestAnimationFrame(() => el.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+  }, [location.hash, row]);
 
   const { flush } = q;
   useEffect(() => {
@@ -271,6 +303,23 @@ export default function QuoteConsole() {
     q.createLine(draft);
   }, [q, itemise.locked]);
 
+  useConsoleCommands({
+    addLine: () => {
+      const section = inspected?.section ?? 'other';
+      document.getElementById(sectionAnchor(section))?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      setAddLineSignal((p) => ({ section, n: (p?.n ?? 0) + 1 }));
+    },
+    openInspector: () => {
+      const row = (document.activeElement as HTMLElement | null)?.closest?.('[data-line-row]');
+      const focusedId = row?.id.startsWith(lineAnchor('')) ? row.id.slice(lineAnchor('').length) : null;
+      setInspectId(focusedId && orderedIds.includes(focusedId) ? focusedId : orderedIds[0] ?? null);
+    },
+    downloadPdf: () => onAction('pdf_client'),
+    downloadStaffPdf: () => onAction('pdf_staff'),
+    outputsEnabled: !(q.loading || !!q.loadError || !row) && !busy,
+    addLineEnabled: !itemise.locked && !q.loading,
+  });
+
   if (!id) return null;
   const addDisabled = itemise.locked;
 
@@ -288,6 +337,14 @@ export default function QuoteConsole() {
           onBack={onBack}
           onAction={onAction}
           onEditBuyer={() => setEditOpen(true)}
+          // Status workflow (src/lib/workflow/quoteStatusMachine.ts): next steps + guards from the loaded lines.
+          workflow={row ? {
+            submissionId: row.id,
+            timestamps: row as unknown as Partial<WorkflowTimestamps>,
+            context: quoteWorkflowContext({ loading: q.loading, error: q.loadError, lines: q.lines, gstRate: dyn.loaded && !dyn.error ? dyn.gstRate : null }),
+            onChanged: (c) => setRow((prev) => (prev ? { ...prev, status: c.status, ...c.timestamps, ...(c.updatedAt ? { updated_at: c.updatedAt } : {}) } as Row : prev)),
+            onConflict: () => { void loadRow(); },
+          } : undefined}
         />
 
         <div className="flex items-start gap-4">
@@ -303,14 +360,24 @@ export default function QuoteConsole() {
               {SECTION_ORDER.map((s) => (
                 <button
                   key={s} type="button"
-                  className="rounded-full border border-border bg-background px-2.5 py-1 hover:bg-muted"
+                  className="rounded-full border border-border bg-background px-2.5 py-1 tabular-nums text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   onClick={() => document.getElementById(sectionAnchor(s))?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
                 >
                   {SECTION_LABELS[s]}{bySection.get(s)?.length ? ` · ${bySection.get(s)?.length}` : ''}
                 </button>
               ))}
             </nav>
-            {q.loading && !q.lines.length && <p className="text-sm text-muted-foreground">Loading lines…</p>}
+            {q.loading && !q.lines.length && (
+              <div className="space-y-3" aria-busy="true" aria-label="Loading lines">
+                {[0, 1, 2].map((i) => (
+                  <div key={i} className="space-y-2 rounded-lg border border-border bg-card p-3">
+                    <Skeleton className="h-4 w-32" />
+                    <Skeleton className="h-9 w-full" />
+                    <Skeleton className="h-9 w-4/5" />
+                  </div>
+                ))}
+              </div>
+            )}
             {itemise.needsItemising && <ItemiseBanner busy={itemising} disabled={!row} onItemise={() => void onItemise()} />}
 
             {SECTION_ORDER.map((s) => (
@@ -324,16 +391,23 @@ export default function QuoteConsole() {
                 onRemove={removeLine}
                 onMove={moveLine}
                 reviews={reviews}
+                onOpen={(l) => setInspectId(l.id)}
+                selectedId={openId}
                 addMenu={(
                   <AddLineMenu
                     section={s} source={presetSource} baseSpec={baseSpec} people={people} recipients={recipients}
                     disabled={addDisabled} onCreate={createLine}
+                    openSignal={addLineSignal?.section === s ? addLineSignal.n : undefined}
                   />
                 )}
               />
             ))}
 
             {row && <ClientNotesPanel row={row} onSave={onSaveClientNotes} />}
+
+            <TasksPanel submissionId={id} lines={q.lines} people={people} />
+
+            <NotesTimeline submissionId={id} />
 
             <NotesPanels lines={q.lines} followUps={followUps} basementNotes={basementNotes} onSaveNotes={(p) => { void onSaveNotes(p); }} saving={notesSaving} />
 
@@ -356,6 +430,23 @@ export default function QuoteConsole() {
           </div>
         </div>
       </div>
+
+      <LineInspector
+        line={inspected}
+        position={{ index: openId ? orderedIds.indexOf(openId) + 1 : 0, count: orderedIds.length }}
+        allLines={q.lines}
+        gstRate={dyn.gstRate}
+        saveState={q.saveState}
+        lockedReason={itemise.locked ? ITEMISE_LOCKED_REASON : null}
+        onClose={() => {
+          const back = openId ? document.getElementById(lineAnchor(openId)) : null;
+          setInspectId(null);
+          back?.focus({ preventScroll: true });
+        }}
+        onNavigate={navigateInspector}
+        onPatch={patch}
+        onStatusChange={changeStatus}
+      />
 
       <Dialog open={!!prompt} onOpenChange={(o) => { if (!o) setPrompt(null); }}>
         <DialogContent className="max-w-md">

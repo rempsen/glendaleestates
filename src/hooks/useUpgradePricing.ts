@@ -77,7 +77,7 @@ export function useUpgradePricing() {
     fetchData();
   }, [fetchData]);
 
-  const updateMaterial = async (id: string, updates: Partial<UpgradeMaterial>) => {
+  const updateMaterial = async (id: string, updates: Partial<UpgradeMaterial>, opts: { quiet?: boolean } = {}): Promise<boolean> => {
     setSaving(true);
     try {
       const { error } = await supabase
@@ -88,10 +88,12 @@ export function useUpgradePricing() {
       if (error) throw error;
 
       setMaterials(prev => prev.map(m => m.id === id ? { ...m, ...updates } : m));
-      toast.success('Material updated');
+      if (!opts.quiet) toast.success('Material updated');
+      return true;
     } catch (error) {
       console.error('Error updating material:', error);
       toast.error('Failed to update material');
+      return false;
     } finally {
       setSaving(false);
     }
@@ -154,7 +156,7 @@ export function useUpgradePricing() {
     return addMaterial(newMaterial);
   };
 
-  const updatePricingConfig = async (id: string, updates: Partial<Pick<PricingConfig, 'config_value' | 'is_active'>>) => {
+  const updatePricingConfig = async (id: string, updates: Partial<Pick<PricingConfig, 'config_value' | 'is_active'>>, opts: { quiet?: boolean } = {}): Promise<boolean> => {
     setSaving(true);
     try {
       const { error } = await supabase
@@ -165,10 +167,12 @@ export function useUpgradePricing() {
       if (error) throw error;
 
       setPricingConfig(prev => prev.map(c => c.id === id ? { ...c, ...updates } : c));
-      toast.success('Configuration updated');
+      if (!opts.quiet) toast.success('Configuration updated');
+      return true;
     } catch (error) {
       console.error('Error updating config:', error);
       toast.error('Failed to update configuration');
+      return false;
     } finally {
       setSaving(false);
     }
@@ -197,7 +201,7 @@ export function useUpgradePricing() {
     }
   };
 
-  const updateLineItem = async (id: string, updates: Partial<UpgradeLineItem>) => {
+  const updateLineItem = async (id: string, updates: Partial<UpgradeLineItem>, opts: { quiet?: boolean } = {}): Promise<boolean> => {
     setSaving(true);
     try {
       const { error } = await supabase
@@ -208,10 +212,12 @@ export function useUpgradePricing() {
       if (error) throw error;
 
       setLineItems(prev => prev.map(l => l.id === id ? { ...l, ...updates } : l));
-      toast.success('Line item updated');
+      if (!opts.quiet) toast.success('Line item updated');
+      return true;
     } catch (error) {
       console.error('Error updating line item:', error);
       toast.error('Failed to update line item');
+      return false;
     } finally {
       setSaving(false);
     }

@@ -8,6 +8,26 @@ import type { QuoteLine } from '@/lib/quoteLines';
 import {
   GENERATED_LINES_NOTE, quotePricingFromRows, savedSubmissionLines, type StoredQuoteLineRow,
 } from '@/lib/generateInputFromSelections';
+import { listTasksForSubmission } from '@/lib/tasks/tasksApi';
+import { buyerVisibleOpenTaskTitles } from '@/lib/tasks/buyerVisible';
+import { buyerVisibleNoteEntries, listNotes } from '@/lib/quoteNotes';
+
+/**
+ * Buyer-visible extras for staff-rendered PDFs: open client-visible follow-up tasks ("To be confirmed" questions) and
+ * notes staff marked "Visible to buyer". Each read is optional: if its table is missing (migration 0018/0019 not
+ * applied yet) or the read fails, that part falls back to the PDF's default (legacy follow-ups / no team notes), so a
+ * PDF never fails because of it. Staff-only: buyers cannot read these tables.
+ */
+export async function loadBuyerPdfExtras(submissionId: string): Promise<{ openQuestions?: string[]; teamNotes?: { body: string; date: string }[] }> {
+  const [tasks, notes] = await Promise.allSettled([
+    listTasksForSubmission(supabase as never, submissionId),
+    listNotes(supabase as never, submissionId),
+  ]);
+  return {
+    openQuestions: tasks.status === 'fulfilled' ? buyerVisibleOpenTaskTitles(tasks.value) : undefined,
+    teamNotes: notes.status === 'fulfilled' ? buyerVisibleNoteEntries(notes.value).map((n) => ({ body: n.body, date: n.date })) : undefined,
+  };
+}
 
 /**
  * The one fresh-record service for saved-submission outputs (PDF and Word). Re-reads the complete saved row and its
@@ -44,9 +64,9 @@ export async function loadSavedSubmissionContext(id: string) {
 // `staff` adds every line, the internal Office Record and the internal-notes block for admin downloads only.
 // Buyer-facing paths (email, preview) must leave it false.
 export async function generateSavedSubmissionPdf(id: string, saveToFile = false, staff = false): Promise<string> {
-  const { s, lines, linesSource, gstRate } = await loadSavedSubmissionContext(id);
+  const [{ s, lines, linesSource, gstRate }, extras] = await Promise.all([loadSavedSubmissionContext(id), loadBuyerPdfExtras(id)]);
   const result = await generateBuyerPreviewPDF(toBuyerPdfSelections(s), { lines, gstRate }, {
-    saveToFile, returnBase64: true,
+    saveToFile, returnBase64: true, kind: 'summary', ...extras,
     footerLabel: staff ? 'STAFF COPY — Contains internal notes' : `Submitted selections — ${s.status || 'submitted'}`,
     staffRecord: staff ? { submittedAt: s.created_at, status: s.status, adminNotes: (s as any).admin_notes, salesComments: s.sales_comments, areaInternalNotes: internalAreaNotes(s.area_upgrades as never) } : undefined,
     sourceNote: staff && linesSource !== 'db' ? GENERATED_LINES_NOTE : undefined,
@@ -61,7 +81,7 @@ export async function generateSavedSubmissionPdf(id: string, saveToFile = false,
  */
 export async function generateBuyerQuotePdf(header: MyQuoteHeader, lines: QuoteLine[], gstRate: number): Promise<void> {
   await generateBuyerPreviewPDF(buyerPdfSelectionsFromHeader(header), { lines, gstRate }, {
-    saveToFile: true, footerLabel: `Live quote — ${header.status || 'submitted'}`,
+    saveToFile: true, kind: 'summary', footerLabel: `Live quote — ${header.status || 'submitted'}`,
   });
 }
 
@@ -73,8 +93,10 @@ export async function generateBuyerQuotePdf(header: MyQuoteHeader, lines: QuoteL
 export async function generateSnapshotBuyerPdf(
   submission: Parameters<typeof toBuyerPdfSelections>[0], lines: QuoteLine[], gstRate: number, version: number,
 ): Promise<Blob> {
+  const extras = submission?.id ? await loadBuyerPdfExtras(submission.id) : {};
   const b64 = await generateBuyerPreviewPDF(toBuyerPdfSelections(submission), { lines, gstRate }, {
-    saveToFile: false, returnBase64: true, footerLabel: `Quote version ${version} — for signature`,
+    saveToFile: false, returnBase64: true, kind: 'quote_for_signature', quoteVersion: version, ...extras,
+    footerLabel: `Quote version ${version} — for signature`,
   });
   if (typeof b64 !== 'string' || !b64) throw new Error('PDF generation returned no file');
   const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));

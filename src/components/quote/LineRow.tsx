@@ -2,7 +2,7 @@
 // Keyboard: Tab moves between cells, Enter commits and moves to the next cell, Esc cancels the cell, ⌘/Ctrl+S saves.
 // The only arithmetic is lineAmount, reached through the pure patches in src/lib/lineEdits.ts.
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { ArrowDown, ArrowUp, MoreVertical, NotebookPen, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Eye, EyeOff, MoreVertical, NotebookPen, PanelRight, Trash2 } from 'lucide-react';
 import type { LineStatus, LineUnit } from '@/lib/quoteLines';
 import type { LinePatch, StoredLine } from '@/lib/quoteLinesReducer';
 import type { PresetPerson } from '@/lib/addLinePresets';
@@ -13,6 +13,7 @@ import { StatusSelect } from '@/components/quote/StatusSelect';
 import { UNIT_OPTIONS, focusNextCell, isSaveKey, lineAnchor, parseNumber } from '@/components/quote/consoleCells';
 import { BuyerResponseCell } from '@/components/quote/BuyerResponseCell';
 import type { LineReview } from '@/lib/myQuoteModel';
+import { CUSTOM_PRICE_LABEL, isCustomPrice, isRowBackgroundTarget } from '@/lib/lineInspector';
 
 const NO_ONE = '__none';
 import { Button } from '@/components/ui/button';
@@ -107,15 +108,27 @@ export interface LineRowProps {
   canMoveDown: boolean;
   /** Latest buyer response (/my-quote), shown in the narrow Buyer column. */
   review?: LineReview;
+  /** Opens the line inspector (row click on its background, Enter on the focused row, or the details button). */
+  onOpen?: () => void;
+  /** This line is open in the inspector. */
+  selected?: boolean;
 }
 
-export function LineRow({ line, people, onPatch, onStatusChange, onRemove, onMove, canMoveUp, canMoveDown, review }: LineRowProps) {
+const ROW = '[data-line-row]';
+/** ↑ / ↓ on a focused row move to the previous / next row (document order). */
+function focusSiblingRow(from: HTMLElement, dir: -1 | 1) {
+  const rows = Array.from(document.querySelectorAll<HTMLElement>(ROW));
+  rows[rows.indexOf(from) + dir]?.focus();
+}
+
+export function LineRow({ line, people, onPatch, onStatusChange, onRemove, onMove, canMoveUp, canMoveDown, review, onOpen, selected }: LineRowProps) {
   const [notesOpen, setNotesOpen] = useState(false);
   const included = line.status === 'included';
   const pending = line.status === 'pending';
   const computed = has(line.quantity) && has(line.unit_price);
   const flagged = line.flagged_to ? people.find((p) => p.user_id === line.flagged_to) : undefined;
   const noteCount = (line.client_note ? 1 : 0) + (line.internal_note ? 1 : 0);
+  const custom = isCustomPrice(line);
 
   const text = (key: 'location' | 'label' | 'product_name' | 'product_colour', required = false) => (draft: string) => {
     const v = draft.trim();
@@ -138,23 +151,45 @@ export function LineRow({ line, people, onPatch, onStatusChange, onRemove, onMov
   return (
     <li
       id={lineAnchor(line.id)}
+      data-line-row
+      tabIndex={0}
+      aria-current={selected ? 'true' : undefined}
       className={cn(
-        'scroll-mt-24 rounded-md border border-border bg-background p-2 pl-3 border-l-4 transition-shadow',
-        line.status === 'upgrade' && 'border-l-primary',
-        included && 'border-l-muted-foreground/30',
-        (line.status === 'pending' || line.status === 'under_review') && 'border-l-amber-500',
-        line.status === 'deferred' && 'border-l-muted-foreground/60',
+        'group/row scroll-mt-24 rounded-md border bg-background px-3 py-2.5 transition-colors duration-150',
+        'hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1',
+        selected ? 'border-primary/50 bg-primary/[0.04] hover:bg-primary/[0.06]' : 'border-border',
+        included && !selected && 'bg-muted/20',
       )}
-      aria-label={`${line.location || 'Line'} — ${line.label}`}
+      aria-label={`${line.location || 'Line'} — ${line.label}${custom ? ` — ${CUSTOM_PRICE_LABEL}` : ''}`}
+      onClick={(e) => {
+        if (!onOpen) return;
+        const t = e.target as HTMLElement;
+        const inside = !!t.closest('input, textarea, select, button, a, label, [role="combobox"], [role="checkbox"], [data-radix-popper-content-wrapper]');
+        if (isRowBackgroundTarget(t.tagName, t.getAttribute('role'), inside && t !== e.currentTarget)) onOpen();
+      }}
+      onKeyDown={(e) => {
+        if (e.target !== e.currentTarget) return;
+        if (e.key === 'Enter' && onOpen) { e.preventDefault(); onOpen(); }
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); focusSiblingRow(e.currentTarget, e.key === 'ArrowUp' ? -1 : 1); }
+      }}
     >
       <div className="grid grid-cols-1 gap-2 md:grid-cols-[minmax(0,9rem)_minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,0.8fr)_auto]">
         <EditableCell value={line.location} onCommit={text('location')} ariaLabel="Location" placeholder="Location" />
         <EditableCell value={line.label} onCommit={text('label', true)} ariaLabel="Item" placeholder="Item" className="font-medium" />
         <EditableCell value={line.product_name ?? ''} onCommit={text('product_name')} ariaLabel="Product" placeholder="Product" />
         <EditableCell value={line.product_colour ?? ''} onCommit={text('product_colour')} ariaLabel="Colour" placeholder="Colour" />
+        <div className="flex items-center justify-self-end">
+        {onOpen && (
+          <Button
+            type="button" variant="ghost" size="icon" className="h-9 w-9 text-muted-foreground" aria-label="Open line inspector"
+            aria-pressed={selected} onClick={onOpen}
+          >
+            <PanelRight className="h-4 w-4" />
+          </Button>
+        )}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon" className="h-9 w-9 justify-self-end" aria-label="Line actions">
+            <Button variant="ghost" size="icon" className="h-9 w-9 text-muted-foreground" aria-label="Line actions">
               <MoreVertical className="h-4 w-4" />
             </Button>
           </DropdownMenuTrigger>
@@ -168,6 +203,7 @@ export function LineRow({ line, people, onPatch, onStatusChange, onRemove, onMov
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
+        </div>
       </div>
 
       <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -191,6 +227,14 @@ export function LineRow({ line, people, onPatch, onStatusChange, onRemove, onMov
           />
         )}
         <StatusSelect value={line.status} onChange={onStatusChange} className="w-[8.5rem]" />
+        {custom && (
+          <span
+            className="inline-flex h-6 items-center rounded border border-primary/40 px-1.5 text-xs font-medium text-primary"
+            title={line.original_amount != null ? `Price list ${formatMoney(line.original_amount)}` : undefined}
+          >
+            {CUSTOM_PRICE_LABEL}
+          </span>
+        )}
         <label className="flex h-9 items-center gap-1.5 text-xs text-muted-foreground">
           <Checkbox
             data-console-cell
@@ -232,20 +276,32 @@ export function LineRow({ line, people, onPatch, onStatusChange, onRemove, onMov
 
       {!notesOpen && noteCount > 0 && (
         <div className="mt-1 space-y-0.5 text-xs">
-          {line.client_note && <p className="text-muted-foreground"><span className="font-medium">Client:</span> {line.client_note}</p>}
+          {line.client_note && (
+            <p className="flex gap-1.5 text-muted-foreground">
+              <Eye className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" aria-label="Visible to buyer" />
+              <span><span className="font-medium text-foreground">Text the buyer sees:</span> {line.client_note}</span>
+            </p>
+          )}
           {line.internal_note && (
-            <p className="text-amber-800 dark:text-amber-300"><span className="font-medium">Internal — never printed:</span> {line.internal_note}</p>
+            <p className="flex gap-1.5 text-amber-800 dark:text-amber-300">
+              <EyeOff className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-label="Staff only" />
+              <span><span className="font-medium">Internal note:</span> {line.internal_note}</span>
+            </p>
           )}
         </div>
       )}
       {notesOpen && (
         <div className="mt-2 grid gap-2 md:grid-cols-2">
           <div>
-            <p className="mb-1 text-xs font-medium text-muted-foreground">Client note — printed for the buyer</p>
-            <EditableCell multiline value={line.client_note ?? ''} onCommit={setClientNote} ariaLabel="Client note" />
+            <p className="mb-1 flex items-center gap-1 text-xs font-medium text-muted-foreground">
+              Text the buyer sees<Eye className="ml-1 h-3.5 w-3.5 text-primary" aria-hidden="true" /><span className="font-normal text-primary">Visible to buyer</span>
+            </p>
+            <EditableCell multiline value={line.client_note ?? ''} onCommit={setClientNote} ariaLabel="Text the buyer sees" />
           </div>
           <div className="rounded-md bg-amber-50 p-1.5 dark:bg-amber-950/40">
-            <p className="mb-1 text-xs font-semibold text-amber-800 dark:text-amber-300">Internal — never printed</p>
+            <p className="mb-1 flex items-center gap-1 text-xs font-semibold text-amber-800 dark:text-amber-300">
+              Internal note<EyeOff className="ml-1 h-3.5 w-3.5" aria-hidden="true" /><span className="font-normal">Staff only, never printed</span>
+            </p>
             <EditableCell
               multiline value={line.internal_note ?? ''} onCommit={setInternalNote} ariaLabel="Internal note (never printed)"
               className="border-amber-300 bg-amber-50 dark:bg-amber-950/40"

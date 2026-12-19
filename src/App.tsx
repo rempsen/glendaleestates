@@ -11,6 +11,7 @@ import BuyerAuth from "./pages/BuyerAuth";
 import AdminQuotes from "./pages/AdminQuotes";
 import QuoteConsole from "./pages/QuoteConsole";
 import AdminPricingQueue from "./pages/AdminPricingQueue";
+import AdminTasks from "./pages/AdminTasks";
 import AdminSubmissions from "./pages/AdminSubmissions";
 import AdminDashboard from "./pages/AdminDashboard";
 import AdminHomes from "./pages/AdminHomes";
@@ -55,6 +56,7 @@ const App = () => (
           <Route path="/admin/quotes" element={<ProtectedRoute requireAdmin={routeRequiresAdmin('/admin/quotes')}><AdminQuotes /></ProtectedRoute>} />
           <Route path="/admin/quotes/:id" element={<ProtectedRoute requireAdmin={routeRequiresAdmin('/admin/quotes/:id')}><QuoteConsole /></ProtectedRoute>} />
           <Route path="/admin/pricing-queue" element={<ProtectedRoute requireAdmin={routeRequiresAdmin('/admin/pricing-queue')}><AdminPricingQueue /></ProtectedRoute>} />
+          <Route path="/admin/tasks" element={<ProtectedRoute requireAdmin={routeRequiresAdmin('/admin/tasks')}><AdminTasks /></ProtectedRoute>} />
           <Route path="/admin/submissions/:id/console" element={<ProtectedRoute requireAdmin={routeRequiresAdmin('/admin/submissions/:id/console')}><ConsoleRedirect /></ProtectedRoute>} />
           <Route path="/admin/submissions" element={<ProtectedRoute requireAdmin={routeRequiresAdmin('/admin/submissions')}><AdminSubmissions /></ProtectedRoute>} />
           <Route path="/admin/homes" element={<ProtectedRoute requireAdmin={routeRequiresAdmin('/admin/homes')}><AdminHomes /></ProtectedRoute>} />

@@ -744,6 +744,17 @@ export default function AdminSubmissions() {
                         );
                         setSelectedSubmission(prev => prev ? { ...prev, ...patch } : null);
                       }}
+                      onConflict={() => {
+                        // Someone else moved the status: re-read this row so the control shows the real state.
+                        const id = selectedSubmission.id;
+                        void supabase.from('buyer_selections').select('status, reviewed_at, quoted_at, completed_at, updated_at').eq('id', id).single()
+                          .then(({ data }) => {
+                            if (!data) return;
+                            const patch = data as Partial<BuyerSelection>;
+                            setSubmissions(prev => prev.map(s => s.id === id ? { ...s, ...patch } : s));
+                            setSelectedSubmission(prev => prev && prev.id === id ? { ...prev, ...patch } : prev);
+                          });
+                      }}
                     />
                   </DialogHeader>
 

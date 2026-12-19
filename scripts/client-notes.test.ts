@@ -86,8 +86,8 @@ describe('clientNoteEntries is the PDF definition', () => {
     expect(clientNoteEntries(row)).toEqual([]);
   });
   test('the PDF renderer uses clientNoteEntries and no longer builds its own list', () => {
-    const pdf = src('src/lib/buyerPdfGenerator.ts');
-    expect(pdf).toContain('const commentEntries = clientNoteEntries(clientNoteSourceFromSelections(selections));');
+    const pdf = src('src/lib/pdf/model.ts');
+    expect(pdf).toContain('clientNoteEntries(clientNoteSourceFromSelections(s))');
     expect(pdf.includes('commentEntries.push')).toBe(false);
   });
 });
@@ -404,9 +404,12 @@ describe('Word copy prints the PDF notes', () => {
 
 describe('row writers hand back updated_at', () => {
   test('status changes return the new updated_at and the Submissions page applies it', () => {
-    const ctl = src('src/components/admin/StatusWorkflowControl.tsx');
-    expect(ctl).toContain(".select('updated_at')");
-    expect(ctl).toContain('onStatusChange(newStatus, newTimestamps, data?.updated_at ?? undefined);');
+    // The write moved to the workflow writer (src/lib/workflow/applyQuoteStatus.ts); the control hands updatedAt back.
+    expect(src('src/lib/workflow/applyQuoteStatus.ts')).toContain(".select('updated_at')");
+    expect(src('src/lib/workflow/applyQuoteStatus.ts')).toContain('updatedAt: (data as { updated_at?: string }).updated_at ?? undefined');
+    expect(src('src/hooks/useStaffStatusAction.tsx')).toContain('opts.onChanged({ status, timestamps: stamped, updatedAt: r.updatedAt });');
+    expect(src('src/components/admin/StatusWorkflowControl.tsx')).toContain('onChanged: (c) => onStatusChange(c.status, c.timestamps, c.updatedAt),');
+    expect(src('src/pages/QuoteConsole.tsx')).toContain('...(c.updatedAt ? { updated_at: c.updatedAt } : {})');
     expect(src('src/pages/AdminSubmissions.tsx')).toContain('...(updatedAt ? { updated_at: updatedAt } : {})');
     expect(src('src/pages/QuoteConsole.tsx')).toContain('onConflict={() => { setEditOpen(false); void loadRow(); }}');
   });
