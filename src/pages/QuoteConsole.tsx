@@ -178,6 +178,16 @@ export default function QuoteConsole() {
     window.setTimeout(() => el.classList.remove('ring-2', 'ring-amber-500'), 2500);
   }, [location.hash, q.lines]);
 
+  // Deep link #documents (Submissions page "Send for signature…"): scroll once the page has rendered.
+  const scrolledToDocuments = useRef(false);
+  useEffect(() => {
+    if (location.hash !== '#documents' || scrolledToDocuments.current || !row) return;
+    const el = document.getElementById('documents');
+    if (!el) return;
+    scrolledToDocuments.current = true;
+    requestAnimationFrame(() => el.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+  }, [location.hash, row]);
+
   const { flush } = q;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

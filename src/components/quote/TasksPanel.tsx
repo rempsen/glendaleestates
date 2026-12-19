@@ -22,6 +22,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
+import { ADD_TASK_EVENT } from '@/lib/commandRegistry';
 
 export interface TasksPanelProps {
   submissionId: string | null | undefined;
@@ -53,6 +54,16 @@ export function TasksPanel({ submissionId, lines, people }: TasksPanelProps) {
   const [priority, setPriority] = useState<TaskPriority>('normal');
   const [adding, setAdding] = useState(false);
   const titleRef = useRef<HTMLInputElement>(null);
+
+  // Command palette "Add task" (T): bring the quick-add into view and focus it.
+  useEffect(() => {
+    const focus = () => {
+      document.getElementById('tasks')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      titleRef.current?.focus({ preventScroll: true });
+    };
+    window.addEventListener(ADD_TASK_EVENT, focus);
+    return () => window.removeEventListener(ADD_TASK_EVENT, focus);
+  }, []);
   const effectiveAssignee = assignee === undefined ? me : assignee;
 
   const [openId, setOpenId] = useState<string | null>(null);

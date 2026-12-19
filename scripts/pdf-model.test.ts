@@ -229,3 +229,27 @@ describe('assets the renderer embeds', () => {
 });
 
 void rowFixture;
+
+describe('tasks and staff notes reach the buyer PDF (integration wiring)', () => {
+  test('buyer-visible staff notes print under "Your notes" with a Winnipeg date and no author', () => {
+    const m = model({ teamNotes: [{ body: '  Grout sample left at the sales office  ', date: '2026-12-18T20:00:00Z' }, { body: '   ', date: '2026-12-18T20:00:00Z' }] });
+    const team = m.notes.filter((n) => n.label.startsWith('From the BMD team'));
+    expect(team).toEqual([{ label: 'From the BMD team · 18 December 2026', value: 'Grout sample left at the sales office' }]);
+  });
+  test('open client-visible tasks become the "To be confirmed" questions', async () => {
+    const { buyerVisibleOpenTaskTitles } = await import('../src/lib/tasks/buyerVisible');
+    const qs = buyerVisibleOpenTaskTitles([
+      { title: 'Confirm den shelving', status: 'open', client_visible: true, created_at: '2026-12-01' },
+      { title: 'Internal: call supplier', status: 'open', client_visible: false, created_at: '2026-12-02' },
+      { title: 'Choose grout', status: 'done', client_visible: true, created_at: '2026-12-03' },
+    ]);
+    expect(model({ openQuestions: qs }).toBeConfirmed.questions).toEqual(['Confirm den shelving']);
+  });
+  test('saved-submission and snapshot PDFs load the extras; /my-quote (buyer session) does not', () => {
+    const src = readFileSync(join(ROOT, 'src/lib/savedSubmissionPdf.ts'), 'utf8');
+    expect(src).toContain('loadBuyerPdfExtras(id)');
+    expect(src).toContain('loadBuyerPdfExtras(submission.id)');
+    const myQuote = src.slice(src.indexOf('export async function generateBuyerQuotePdf'), src.indexOf('export async function generateSnapshotBuyerPdf'));
+    expect(myQuote).not.toContain('loadBuyerPdfExtras');
+  });
+});

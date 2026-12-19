@@ -25,6 +25,8 @@ interface PdfOutputOptions {
   quoteVersion?: number | null;
   /** Open questions for "To be confirmed"; default: the selection's client-visible follow-ups. */
   openQuestions?: string[];
+  /** Buyer-visible staff notes, printed under "Your notes" (see buildPdfModel). */
+  teamNotes?: { body: string; date: string }[];
   /** Outside the browser (scripts/tests): where fonts and images are read from. */
   assetLoader?: PdfAssetLoader;
 }
@@ -47,6 +49,7 @@ export async function generateBuyerPreviewPDF(
     sourceNote: staffRecord ? sourceNote : undefined,
     quoteVersion: outputOptions?.quoteVersion ?? null,
     openQuestions: outputOptions?.openQuestions,
+    teamNotes: outputOptions?.teamNotes,
   });
 
   const { renderSelectionPdf, saveBlob, blobToBase64 } = await import('@/lib/pdf/render');

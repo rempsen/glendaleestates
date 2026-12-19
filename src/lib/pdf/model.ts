@@ -39,6 +39,8 @@ export interface PdfModelInput {
   kind: PdfDocumentKind;
   /** Open questions for the "To be confirmed" section. Injectable; defaults to the client-visible follow-ups. */
   openQuestions?: string[];
+  /** Notes staff marked "Visible to buyer" (quote_notes via buyerVisibleNoteEntries): body + timestamp only, no author. */
+  teamNotes?: { body: string; date: string }[];
   quoteVersion?: number | null;
   /** Right-hand footer text, e.g. "Quote version 3 — for signature". Defaults per kind. */
   footerNote?: string;
@@ -223,6 +225,12 @@ export function buildPdfModel(input: PdfModelInput): PdfModel {
 
   const counted = lines.upgrades.bySection.flatMap((g) => g.rows);
   const notes = clientNoteEntries(clientNoteSourceFromSelections(s)).map((e) => ({ label: e.label, value: e.text }));
+  for (const n of input.teamNotes ?? []) {
+    const body = n.body.trim();
+    if (!body) continue;
+    const when = formatStoredDate(n.date);
+    notes.push({ label: when ? `From the BMD team · ${when}` : 'From the BMD team', value: body });
+  }
 
   const interests = Object.entries(s.upgradeInterests || {}).filter(([, v]) => v)
     .map(([key]) => key.replace('-', ' ')).map((t) => t.charAt(0).toUpperCase() + t.slice(1));

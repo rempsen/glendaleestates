@@ -26,6 +26,8 @@ interface StatusWorkflowControlProps {
   createdAt: string;
   /** `updatedAt`: the row's new `updated_at` (the update trigger bumps it), so the caller's optimistic checks stay current. */
   onStatusChange: (newStatus: string, timestamps: Partial<StatusTimestamps>, updatedAt?: string) => void;
+  /** Someone else changed the status since this page loaded: reload the row. */
+  onConflict?: () => void;
 }
 
 /** The milestones shown on the timeline (draft is before the workflow starts). */
@@ -33,13 +35,14 @@ const STEPS = QUOTE_STATUS_OPTIONS.filter((o) => o.value !== 'draft');
 
 const fmt = (ts: string | null | undefined) => (ts ? format(parseISO(ts), 'MMM d, yyyy h:mm a') : null);
 
-export function StatusWorkflowControl({ submissionId, currentStatus, timestamps, createdAt, onStatusChange }: StatusWorkflowControlProps) {
+export function StatusWorkflowControl({ submissionId, currentStatus, timestamps, createdAt, onStatusChange, onConflict }: StatusWorkflowControlProps) {
   const navigate = useNavigate();
   const { context } = useSubmissionWorkflowContext(submissionId);
   const actions = allowedStaffActions(currentStatus, context);
   const { run, running } = useStaffStatusAction({
     submissionId, currentStatus, timestamps, context,
     onChanged: (c) => onStatusChange(c.status, c.timestamps, c.updatedAt),
+    onConflict,
     onSendForSignature: () => navigate(`/admin/quotes/${submissionId}#documents`),
   });
 
