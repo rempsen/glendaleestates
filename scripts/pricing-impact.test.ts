@@ -1,6 +1,6 @@
 // Console upgrade: Pricing Control "This changes the default for N homes" read-only count.
-import { test, expect } from 'bun:test';
-import { countHomes, fetchImpact, impactMessage, priceSourceRef, type ImpactClient } from '../src/lib/pricingImpact';
+import { describe, it, test, expect } from 'bun:test';
+import { countHomes, fetchImpact, impactMessage, isPriceChange, parseDraft, priceSourceRef, type ImpactClient } from '../src/lib/pricingImpact';
 
 test('price source refs follow the generator convention', () => {
   expect(priceSourceRef({ kind: 'material', key: 'lvp' })).toBe('material:lvp');
@@ -32,4 +32,22 @@ test('fetchImpact is a read-only select excluding manual and removed lines', asy
   ]);
   q.then = (res: (v: unknown) => unknown) => res({ data: null, error: { message: 'denied' } });
   expect(await fetchImpact(client, { kind: 'config', key: 'k' })).toBeNull();
+});
+
+describe('price cell drafts', () => {
+  it('parses typed prices and rejects blanks, negatives and junk', () => {
+    expect(parseDraft('12.5')).toBe(12.5);
+    expect(parseDraft(' $1,250.00 ')).toBe(1250);
+    expect(parseDraft('0')).toBe(0);
+    expect(parseDraft('')).toBeNull();
+    expect(parseDraft('-3')).toBeNull();
+    expect(parseDraft('abc')).toBeNull();
+    expect(parseDraft('Infinity')).toBeNull();
+  });
+  it('only treats a different, valid value as a change', () => {
+    expect(isPriceChange(10, 10)).toBe(false);
+    expect(isPriceChange(10, null)).toBe(false);
+    expect(isPriceChange(10, 11)).toBe(true);
+    expect(isPriceChange(null, 0)).toBe(true);
+  });
 });

@@ -1,6 +1,7 @@
 // Console upgrade: the Cmd/Ctrl-K command registry and shortcut helpers.
 import { test, expect, describe } from 'bun:test';
 import {
+  textMatches, actionMatches,
   createCommandRegistry, groupActions, shortcutKeys, matchesShortcut, isMacPlatform, ADD_TASK_EVENT, type CommandAction,
 } from '../src/lib/commandRegistry';
 
@@ -82,7 +83,6 @@ describe('shortcuts', () => {
 
 describe('palette search', () => {
   test('textMatches: every word must start a word', () => {
-    const { textMatches, actionMatches } = require('../src/lib/commandRegistry');
     expect(textMatches(['Download staff PDF'], 'down pdf')).toBe(true);
     expect(textMatches(['Download staff PDF'], 'own')).toBe(false);
     expect(textMatches(['Pricing queue'], '')).toBe(true);

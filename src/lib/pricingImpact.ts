@@ -34,3 +34,16 @@ export async function fetchImpact(client: ImpactClient, source: PriceSource): Pr
     .neq('status', 'removed');
   return r.error ? null : countHomes(r.data);
 }
+
+/** Parse a typed price/percent draft. Blank, NaN, infinite or negative → null (the cell reverts). */
+export function parseDraft(text: string): number | null {
+  const t = text.trim().replace(/^\$/, '').replace(/,/g, '');
+  if (t === '') return null;
+  const n = Number(t);
+  return Number.isFinite(n) && n >= 0 ? n : null;
+}
+
+/** A commit only saves when the parsed draft differs from the stored value. */
+export function isPriceChange(prev: number | null | undefined, next: number | null): next is number {
+  return next !== null && next !== (prev ?? null);
+}
