@@ -1,4 +1,5 @@
 // Pure rules shared by the console (DocumentsPanel / send flow) and the esign edge functions (spec §6.8).
+import { QUOTE_STATUSES } from '../quoteStatus.ts';
 
 export const UNIT_DOCUMENTS_BUCKET = 'unit-documents';
 
@@ -52,7 +53,7 @@ export const DEFAULT_ESIGN_PROVIDER = 'signwell';
  * buyer_selections.status workflow (StatusWorkflowControl): submitted → reviewed → quoted → completed. The original
  * CHECK allows draft/submitted/reviewed/completed and the app also writes 'quoted'; 'signed' is not a status.
  */
-export const BUYER_STATUS_ORDER = ['draft', 'submitted', 'reviewed', 'quoted', 'completed'] as const;
+export const BUYER_STATUS_ORDER = QUOTE_STATUSES; // the one list: _shared/quoteStatus.ts
 export const DEFAULT_STATUS_AFTER_SIGNED = 'completed';
 const ADVANCE_TARGETS = ['reviewed', 'quoted', 'completed'];
 
