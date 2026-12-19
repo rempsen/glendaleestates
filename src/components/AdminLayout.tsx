@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/hooks/useAuth';
 import { usePricingQueueCount } from '@/hooks/usePricingQueue';
+import { useMyOpenTaskCount } from '@/hooks/useFollowUpTasks';
 import { useRole } from '@/hooks/useRole';
 import { navItemsFor } from '@/lib/rolePermissions';
 import { 
@@ -31,14 +32,16 @@ interface AdminLayoutProps {
   children: React.ReactNode;
 }
 
-import { GitGraph, FileSearch, Hourglass } from 'lucide-react';
+import { GitGraph, FileSearch, Hourglass, ListChecks } from 'lucide-react';
 
 const PRICING_QUEUE_PATH = '/admin/pricing-queue';
+const TASKS_PATH = '/admin/tasks';
 
 // Which items a role sees lives in src/lib/rolePermissions.ts (staff: no Pricing Control, Users, QuickBooks, settings).
 const NAV_ICONS: Record<string, typeof Home> = {
   '/admin/quotes': FileSearch,
   [PRICING_QUEUE_PATH]: Hourglass,
+  [TASKS_PATH]: ListChecks,
   '/admin': LayoutDashboard,
   '/admin/pipeline': GitGraph,
   '/admin/submissions': Inbox,
@@ -60,6 +63,7 @@ export function AdminLayout({ children }: AdminLayoutProps) {
   const navigate = useNavigate();
   const { user, signOut } = useAuth();
   const queueCount = usePricingQueueCount();
+  const myTaskCount = useMyOpenTaskCount();
   const { role } = useRole();
   const navItems = navItemsFor(role).map((i) => ({ ...i, icon: NAV_ICONS[i.path] ?? Settings }));
 
@@ -135,7 +139,15 @@ export function AdminLayout({ children }: AdminLayoutProps) {
                       {queueCount}
                     </span>
                   )}
-                  {isActive && <ChevronRight className={cn('w-4 h-4', !(item.path === PRICING_QUEUE_PATH && queueCount) && 'ml-auto')} />}
+                  {item.path === TASKS_PATH && !!myTaskCount && (
+                    <span
+                      className={cn('ml-auto min-w-5 rounded-full px-1.5 text-center text-xs font-semibold leading-5 tabular-nums', isActive ? 'bg-primary-foreground/20 text-primary-foreground' : 'bg-primary/10 text-primary')}
+                      aria-label={`${myTaskCount} open task${myTaskCount === 1 ? '' : 's'} assigned to you`}
+                    >
+                      {myTaskCount}
+                    </span>
+                  )}
+                  {isActive && <ChevronRight className={cn('w-4 h-4', !((item.path === PRICING_QUEUE_PATH && queueCount) || (item.path === TASKS_PATH && myTaskCount)) && 'ml-auto')} />}
                 </Link>
               );
             })}

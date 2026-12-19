@@ -196,3 +196,21 @@ describe('buyerVisibleOpenTaskTitles', () => {
     expect(buyerVisibleOpenTaskTitles([])).toEqual([]);
   });
 });
+
+describe('one writer', () => {
+  test("only src/lib/tasks/tasksApi.ts touches follow_up_tasks from the browser; the console no longer edits JSON follow-ups", async () => {
+    const { readdirSync, readFileSync, statSync } = await import('node:fs');
+    const { join, relative } = await import('node:path');
+    const root = join(import.meta.dir, '..');
+    const walk = (d: string): string[] => readdirSync(d).flatMap((f) => {
+      const p = join(d, f);
+      return statSync(p).isDirectory() ? walk(p) : /\.(ts|tsx)$/.test(f) ? [p] : [];
+    });
+    const touching = walk(join(root, 'src'))
+      .filter((p) => /from\(\s*['"]follow_up_tasks['"]/.test(readFileSync(p, 'utf8')))
+      .map((p) => relative(root, p));
+    expect(touching).toEqual(['src/lib/tasks/tasksApi.ts']);
+    const notes = readFileSync(join(root, 'src/components/quote/NotesPanels.tsx'), 'utf8');
+    expect(notes).not.toMatch(/addFollowUp|toggleFollowUpDone|removeFollowUp|followUps:/);
+  });
+});

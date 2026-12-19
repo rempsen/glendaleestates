@@ -17,6 +17,7 @@ const EXPECTED: Record<string, 'S' | 'A'> = {
   '/admin/quotes': 'S',
   '/admin/quotes/:id': 'S',
   '/admin/pricing-queue': 'S',
+  '/admin/tasks': 'S', // follow_up_tasks, staff-readable (0018)
   '/admin/submissions': 'S',
   '/admin/submissions/:id/console': 'S',
   '/admin/homes': 'S',
@@ -83,7 +84,7 @@ describe('nav', () => {
   });
   test('staff: no Pricing Control, Users, QuickBooks, Notifications, PM, Pipeline, Analytics, Email Preview', () => {
     expect(paths('staff')).toEqual([
-      '/admin/quotes', '/admin/pricing-queue', '/admin', '/admin/submissions', '/admin/homes', '/admin/reports', '/admin/export',
+      '/admin/quotes', '/admin/pricing-queue', '/admin/tasks', '/admin', '/admin/submissions', '/admin/homes', '/admin/reports', '/admin/export',
     ]);
     const labels = navItemsFor('staff').map((i) => i.label);
     for (const hidden of ['Pricing Control', 'User Management', 'QuickBooks', 'Notifications']) expect(labels).not.toContain(hidden);

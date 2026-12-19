@@ -13,6 +13,7 @@ export const ADMIN_ROUTES: Record<string, RouteAccess> = {
   '/admin/quotes': 'staff',
   '/admin/quotes/:id': 'staff',
   '/admin/pricing-queue': 'staff',
+  '/admin/tasks': 'staff', // follow_up_tasks is staff-readable (0018)
   '/admin/submissions': 'staff',
   '/admin/submissions/:id/console': 'staff',
   '/admin/homes': 'staff',
@@ -34,6 +35,7 @@ export interface NavItem { label: string; path: string }
 export const NAV_ITEMS: NavItem[] = [
   { label: 'Quotes', path: '/admin/quotes' },
   { label: 'Pricing queue', path: '/admin/pricing-queue' },
+  { label: 'Tasks', path: '/admin/tasks' },
   { label: 'Dashboard', path: '/admin' },
   { label: 'Pipeline', path: '/admin/pipeline' },
   { label: 'Submissions', path: '/admin/submissions' },

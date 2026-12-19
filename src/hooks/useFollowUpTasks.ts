@@ -12,6 +12,7 @@ import {
   type TaskPatch, type TaskWithHome,
 } from '@/lib/tasks/tasksApi';
 import type { TaskEventType } from '@/lib/tasks/taskMachine';
+import { peopleFromDirectory, type PresetPerson } from '@/lib/addLinePresets';
 import type { TaskStatus } from '@shared/taskDates';
 
 const ROOT = 'follow-up-tasks';
@@ -116,3 +117,18 @@ export function useMyOpenTaskCount(): number | null {
   useTasksRealtime(qc, null, !!userId);
   return q.isSuccess ? q.data : null;
 }
+
+/** Staff and admins for assignee pickers (staff_directory() RPC, migration 0009). Empty on failure. */
+export function useStaffPeople(): PresetPerson[] {
+  const q = useQuery({
+    queryKey: ['staff-directory'],
+    staleTime: 10 * 60_000,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc('staff_directory');
+      if (error) throw error;
+      return peopleFromDirectory(data ?? []);
+    },
+  });
+  return q.data ?? EMPTY_PEOPLE;
+}
+const EMPTY_PEOPLE: PresetPerson[] = [];

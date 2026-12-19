@@ -1,4 +1,6 @@
 // Follow-ups and basement notes (Phase 2 Task 18 fix round 1, spec §6.10 "Follow-ups" checkboxes).
+// Since upgrade/tasks (migration 0018) the console edits only basementNotes here; follow-ups are follow_up_tasks rows
+// (src/lib/tasks/tasksApi.ts) and custom_pricing.followUps is read-only (backfilled, still read by the buyer PDF).
 //
 // The ONE writer of `buyer_selections.custom_pricing` (allowlisted in scripts/callers.test.ts). It read-modify-writes
 // only `followUps` and `basementNotes`: every other key (`overrides`, `customItems`, `provisional`, …) is copied

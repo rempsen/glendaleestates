@@ -27,6 +27,7 @@ import { SectionGroup } from '@/components/quote/SectionGroup';
 import { isSaveKey, lineAnchor, sectionAnchor } from '@/components/quote/consoleCells';
 import { AddLineMenu } from '@/components/quote/AddLineMenu';
 import { NotesPanels } from '@/components/quote/NotesPanels';
+import { TasksPanel } from '@/components/quote/TasksPanel';
 import { ClientNotesPanel, type ClientNoteSaveOutcome } from '@/components/quote/ClientNotesPanel';
 import { isClientNotesConflict, CLIENT_NOTES_CONFLICT_MESSAGE, saveClientNotes, type ClientNotesPatch } from '@/lib/clientNotes';
 import { FOLLOWUPS_CONFLICT_MESSAGE, saveNotes, type NotesPatch } from '@/lib/followUps';
@@ -334,6 +335,8 @@ export default function QuoteConsole() {
             ))}
 
             {row && <ClientNotesPanel row={row} onSave={onSaveClientNotes} />}
+
+            <TasksPanel submissionId={id} lines={q.lines} people={people} />
 
             <NotesPanels lines={q.lines} followUps={followUps} basementNotes={basementNotes} onSaveNotes={(p) => { void onSaveNotes(p); }} saving={notesSaving} />
 
