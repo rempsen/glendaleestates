@@ -1,0 +1,34 @@
+# Daily follow-up task digest (upgrade/tasks): overdue + due-today tasks per assignee, summary to the pricing digest
+# recipients and the Teams webhook. Weekdays at 12:00 UTC = 07:00 Winnipeg (Manitoba is UTC-5 all year from 2026,
+# so this no longer moves with daylight time; supabase/functions/_shared/taskDates.ts uses the same fixed offset).
+# Repository secrets (same as pricing-digest; Settings → Secrets and variables → Actions):
+#   SUPABASE_URL     https://<project-ref>.supabase.co
+#   INTERNAL_SECRET  same value as the INTERNAL_SECRET edge-function secret
+# The service-role key is never used here.
+name: Task digest
+
+on:
+  schedule:
+    - cron: '0 12 * * 1-5'
+  workflow_dispatch: {}
+
+permissions: {}
+
+jobs:
+  digest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Call task-digest
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          INTERNAL_SECRET: ${{ secrets.INTERNAL_SECRET }}
+        run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$INTERNAL_SECRET" ]; then
+            echo "::error::SUPABASE_URL and INTERNAL_SECRET repository secrets are required"
+            exit 1
+          fi
+          curl --fail-with-body -sS -X POST "${SUPABASE_URL%/}/functions/v1/task-digest" \
+            -H "x-internal-secret: ${INTERNAL_SECRET}" \
+            -H 'Content-Type: application/json' \
+            -d '{}'
