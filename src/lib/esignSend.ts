@@ -38,7 +38,8 @@ export const nextSnapshotVersion = (existing: ReadonlyArray<number | null | unde
 
 /** The buyer PDF must never carry staff-only text, even though the snapshot's lines jsonb (staff RLS) keeps it. */
 export function buyerSafeLines<T extends QuoteLine>(lines: readonly T[]): T[] {
-  return lines.map((l) => ({ ...l, internal_note: null }));
+  // Custom-price reason and original price (0019) are staff-only too.
+  return lines.map((l) => ({ ...l, internal_note: null, price_override_reason: null, original_amount: null, original_unit_price: null }));
 }
 
 export interface SnapshotRow { id: string; version: number }

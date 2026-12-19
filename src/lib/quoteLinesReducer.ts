@@ -12,7 +12,9 @@ export type StoredLine = QuoteLine & {
   /** Server timestamp the next UPDATE must match; '' for a local line not yet inserted. */
   updated_at: string;
 } & Partial<Pick<QuoteLineRow,
-  'created_at' | 'created_by' | 'updated_by' | 'flagged_at' | 'answered_at' | 'answered_by' | 'counts_in_total'>>;
+  'created_at' | 'created_by' | 'updated_by' | 'flagged_at' | 'answered_at' | 'answered_by' | 'counts_in_total'
+  // Custom price (0019): staff-only reason and the price it replaced (src/lib/lineInspector.ts).
+  | 'price_override_reason' | 'original_amount' | 'original_unit_price'>>;
 
 /** Columns the client must never write: identity, generated (`counts_in_total`), trigger-owned timestamps, audit-only. */
 export const FORBIDDEN_WRITE_KEYS = [
