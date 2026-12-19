@@ -2,6 +2,7 @@
 // No I/O, no clocks (callers pass `at`), no price arithmetic — amounts are whatever the user or server says.
 import type { QuoteLine } from '@shared/quoteLines';
 import type { Database } from '@/integrations/supabase/types';
+import type { CustomPriceFields } from '@/lib/lineInspector';
 
 export type QuoteLineRow = Database['public']['Tables']['quote_lines']['Row'];
 
@@ -12,9 +13,9 @@ export type StoredLine = QuoteLine & {
   /** Server timestamp the next UPDATE must match; '' for a local line not yet inserted. */
   updated_at: string;
 } & Partial<Pick<QuoteLineRow,
-  'created_at' | 'created_by' | 'updated_by' | 'flagged_at' | 'answered_at' | 'answered_by' | 'counts_in_total'
-  // Custom price (0019): staff-only reason and the price it replaced (src/lib/lineInspector.ts).
-  | 'price_override_reason' | 'original_amount' | 'original_unit_price'>>;
+  'created_at' | 'created_by' | 'updated_by' | 'flagged_at' | 'answered_at' | 'answered_by' | 'counts_in_total'>>
+  // Keep pending 0019 fields typed even before live-schema types include them.
+  & CustomPriceFields;
 
 /** Columns the client must never write: identity, generated (`counts_in_total`), trigger-owned timestamps, audit-only. */
 export const FORBIDDEN_WRITE_KEYS = [
