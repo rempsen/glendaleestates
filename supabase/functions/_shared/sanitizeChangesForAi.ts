@@ -1,15 +1,19 @@
 // Strips staff-only text from submission_audit_logs.changes before it reaches the AI prompt (AGENTS rule 3).
 // Removes top-level `sales_comments` ("Admin Notes") and `admin_notes`, and the internal `comments` field on every
 // area_upgrades row in both old and new values. Buyer-visible `clientComment` and all other keys are kept.
-// quote_lines `internal_note` is removed wherever it appears (top level, inside `old`/`new`, or deeper).
+// quote_lines `internal_note` is removed wherever it appears (top level, inside `old`/`new`, or deeper), and so are the
+// staff-only custom-price fields from 0019 (`price_override_reason`, `original_amount`, `original_unit_price`).
 const INTERNAL_TOP_LEVEL = new Set(['sales_comments', 'admin_notes']);
+
+/** quote_lines keys that are staff-only and never reach a prompt. */
+export const STAFF_ONLY_LINE_KEYS = new Set(['internal_note', 'price_override_reason', 'original_amount', 'original_unit_price']);
 
 const stripInternalNote = (v: unknown): unknown => {
   if (Array.isArray(v)) return v.map(stripInternalNote);
   if (!v || typeof v !== 'object') return v;
   const out: Record<string, unknown> = {};
   for (const [k, val] of Object.entries(v as Record<string, unknown>)) {
-    if (k === 'internal_note') continue;
+    if (STAFF_ONLY_LINE_KEYS.has(k)) continue;
     out[k] = stripInternalNote(val);
   }
   return out;

@@ -732,6 +732,9 @@ export type Database = {
           label: string
           location: string | null
           material_key: string | null
+          original_amount: number | null
+          original_unit_price: number | null
+          price_override_reason: string | null
           price_source_ref: string | null
           pricing_mode: string
           product_colour: string | null
@@ -766,6 +769,9 @@ export type Database = {
           label: string
           location?: string | null
           material_key?: string | null
+          original_amount?: number | null
+          original_unit_price?: number | null
+          price_override_reason?: string | null
           price_source_ref?: string | null
           pricing_mode?: string
           product_colour?: string | null
@@ -799,6 +805,9 @@ export type Database = {
           label?: string
           location?: string | null
           material_key?: string | null
+          original_amount?: number | null
+          original_unit_price?: number | null
+          price_override_reason?: string | null
           price_source_ref?: string | null
           pricing_mode?: string
           product_colour?: string | null
@@ -826,6 +835,54 @@ export type Database = {
           },
           {
             foreignKeyName: "quote_lines_submission_id_fkey"
+            columns: ["submission_id"]
+            isOneToOne: false
+            referencedRelation: "buyer_selections"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      quote_notes: {
+        Row: {
+          author_name: string | null
+          author_user_id: string | null
+          body: string
+          created_at: string
+          deleted_at: string | null
+          id: string
+          pinned: boolean
+          submission_id: string
+          updated_at: string
+          visibility: string
+        }
+        ComputedFields: never
+        Insert: {
+          author_name?: string | null
+          author_user_id?: string | null
+          body: string
+          created_at?: string
+          deleted_at?: string | null
+          id?: string
+          pinned?: boolean
+          submission_id: string
+          updated_at?: string
+          visibility?: string
+        }
+        Update: {
+          author_name?: string | null
+          author_user_id?: string | null
+          body?: string
+          created_at?: string
+          deleted_at?: string | null
+          id?: string
+          pinned?: boolean
+          submission_id?: string
+          updated_at?: string
+          visibility?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "quote_notes_submission_id_fkey"
             columns: ["submission_id"]
             isOneToOne: false
             referencedRelation: "buyer_selections"

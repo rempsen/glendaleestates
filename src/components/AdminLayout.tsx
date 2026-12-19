@@ -33,6 +33,7 @@ interface AdminLayoutProps {
 }
 
 import { GitGraph, FileSearch, Hourglass, ListChecks } from 'lucide-react';
+import { CommandPalette } from '@/components/CommandPalette';
 
 const PRICING_QUEUE_PATH = '/admin/pricing-queue';
 const TASKS_PATH = '/admin/tasks';
@@ -74,6 +75,7 @@ export function AdminLayout({ children }: AdminLayoutProps) {
 
   return (
     <div className="min-h-screen bg-muted/30">
+      <CommandPalette />
       {/* Mobile Header */}
       <header className="lg:hidden sticky top-0 z-50 bg-background border-b border-border">
         <div className="flex items-center justify-between p-4">

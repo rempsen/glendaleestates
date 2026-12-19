@@ -15,6 +15,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/textarea';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { PriceInput } from '@/components/pricing/PriceInput';
 import { 
   Plus, 
   Copy, 
@@ -35,6 +36,18 @@ const UNIT_TYPE_LABELS: Record<string, string> = {
   sqft: 'per sq ft',
   sqyd: 'per sq yd',
   flat: 'Flat Fee',
+};
+
+const FLAT_RATE_LABEL: Record<string, string> = {
+  additional_window_price: 'Additional window covering',
+  patio_door_price: 'Patio door panel track',
+  automated_motor_price: 'Somfy motorization',
+  heated_floor_per_bathroom: 'Heated tile floor',
+  grout_color_change_price: 'Backsplash grout colour change',
+  premium_carpet_stairs_price: 'Premium carpet for stairs',
+  stair_lvp_upgrade_price: 'Stair LVP upgrade',
+  stair_premium_lvp_upgrade_price: 'Stair premium LVP upgrade',
+  premium_underpad_stairs_price: 'Premium underpad (stairs)',
 };
 
 export default function AdminPricingControl() {
@@ -186,20 +199,16 @@ export default function AdminPricingControl() {
                   Markup Percentage
                 </Label>
                 <div className="flex items-center gap-2">
-                  <Input
+                  <PriceInput
                     id="markup"
-                    type="number"
-                    min="0"
-                    max="500"
+                    suffix="%"
+                    step="1"
+                    max={500}
+                    label="Markup"
                     value={markupConfig?.config_value || 60}
-                    onChange={(e) => {
-                      if (markupConfig) {
-                        updatePricingConfig(markupConfig.id, { config_value: parseFloat(e.target.value) || 0 });
-                      }
-                    }}
-                    className="w-32"
+                    disabled={!markupConfig}
+                    onCommit={(v) => (markupConfig ? updatePricingConfig(markupConfig.id, { config_value: v }, { quiet: true }) : Promise.resolve(false))}
                   />
-                  <span className="text-muted-foreground">%</span>
                 </div>
                 <p className="text-xs text-muted-foreground">
                   Applied to base cost before GST (e.g., 60% markup means base × 1.60)
@@ -213,21 +222,16 @@ export default function AdminPricingControl() {
                   GST Rate
                 </Label>
                 <div className="flex items-center gap-2">
-                  <Input
+                  <PriceInput
                     id="gst"
-                    type="number"
-                    min="0"
-                    max="100"
+                    suffix="%"
                     step="0.5"
+                    max={100}
+                    label="GST rate"
                     value={gstConfig?.config_value || 5}
-                    onChange={(e) => {
-                      if (gstConfig) {
-                        updatePricingConfig(gstConfig.id, { config_value: parseFloat(e.target.value) || 0 });
-                      }
-                    }}
-                    className="w-32"
+                    disabled={!gstConfig}
+                    onCommit={(v) => (gstConfig ? updatePricingConfig(gstConfig.id, { config_value: v }, { quiet: true }) : Promise.resolve(false))}
                   />
-                  <span className="text-muted-foreground">%</span>
                 </div>
                 <p className="text-xs text-muted-foreground">
                   Applied to final marked-up price
@@ -274,19 +278,15 @@ export default function AdminPricingControl() {
                         )}
                       </div>
                     </div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-muted-foreground">$</span>
-                      <Input
-                        id="additional_window"
-                        type="number"
-                        min="0"
-                        step="0.01"
-                        value={config.config_value}
-                        onChange={(e) => updatePricingConfig(config.id, { config_value: parseFloat(e.target.value) || 0 })}
-                        className="w-32"
-                        disabled={!isActive}
-                      />
-                    </div>
+                    <PriceInput
+                      id="additional_window"
+                      prefix="$"
+                      label={FLAT_RATE_LABEL[config.config_key] ?? 'Price'}
+                      value={config.config_value}
+                      impact={{ kind: 'config', key: config.config_key }}
+                      onCommit={(v) => updatePricingConfig(config.id, { config_value: v }, { quiet: true })}
+                      disabled={!isActive}
+                    />
                     <p className="text-xs text-muted-foreground">
                       Per additional window • Client sees: <span className="font-medium text-primary">${inclGst.toFixed(2)}</span> incl. GST
                     </p>
@@ -318,19 +318,15 @@ export default function AdminPricingControl() {
                         )}
                       </div>
                     </div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-muted-foreground">$</span>
-                      <Input
-                        id="patio_door"
-                        type="number"
-                        min="0"
-                        step="0.01"
-                        value={config.config_value}
-                        onChange={(e) => updatePricingConfig(config.id, { config_value: parseFloat(e.target.value) || 0 })}
-                        className="w-32"
-                        disabled={!isActive}
-                      />
-                    </div>
+                    <PriceInput
+                      id="patio_door"
+                      prefix="$"
+                      label={FLAT_RATE_LABEL[config.config_key] ?? 'Price'}
+                      value={config.config_value}
+                      impact={{ kind: 'config', key: config.config_key }}
+                      onCommit={(v) => updatePricingConfig(config.id, { config_value: v }, { quiet: true })}
+                      disabled={!isActive}
+                    />
                     <p className="text-xs text-muted-foreground">
                       Per patio door • Client sees: <span className="font-medium text-primary">${inclGst.toFixed(2)}</span> incl. GST
                     </p>
@@ -362,19 +358,15 @@ export default function AdminPricingControl() {
                         )}
                       </div>
                     </div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-muted-foreground">$</span>
-                      <Input
-                        id="automated_motor"
-                        type="number"
-                        min="0"
-                        step="0.01"
-                        value={config.config_value}
-                        onChange={(e) => updatePricingConfig(config.id, { config_value: parseFloat(e.target.value) || 0 })}
-                        className="w-32"
-                        disabled={!isActive}
-                      />
-                    </div>
+                    <PriceInput
+                      id="automated_motor"
+                      prefix="$"
+                      label={FLAT_RATE_LABEL[config.config_key] ?? 'Price'}
+                      value={config.config_value}
+                      impact={{ kind: 'config', key: config.config_key }}
+                      onCommit={(v) => updatePricingConfig(config.id, { config_value: v }, { quiet: true })}
+                      disabled={!isActive}
+                    />
                     <p className="text-xs text-muted-foreground">
                       Per window (motor + hub + install) • Client sees: <span className="font-medium text-primary">${inclGst.toFixed(2)}</span> incl. GST
                     </p>
@@ -406,19 +398,15 @@ export default function AdminPricingControl() {
                         )}
                       </div>
                     </div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-muted-foreground">$</span>
-                      <Input
-                        id="heated_floor"
-                        type="number"
-                        min="0"
-                        step="0.01"
-                        value={config.config_value}
-                        onChange={(e) => updatePricingConfig(config.id, { config_value: parseFloat(e.target.value) || 0 })}
-                        className="w-32"
-                        disabled={!isActive}
-                      />
-                    </div>
+                    <PriceInput
+                      id="heated_floor"
+                      prefix="$"
+                      label={FLAT_RATE_LABEL[config.config_key] ?? 'Price'}
+                      value={config.config_value}
+                      impact={{ kind: 'config', key: config.config_key }}
+                      onCommit={(v) => updatePricingConfig(config.id, { config_value: v }, { quiet: true })}
+                      disabled={!isActive}
+                    />
                     <p className="text-xs text-muted-foreground">
                       Per bathroom • Client sees: <span className="font-medium text-primary">${inclGst.toFixed(2)}</span> incl. GST
                     </p>
@@ -450,19 +438,15 @@ export default function AdminPricingControl() {
                         )}
                       </div>
                     </div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-muted-foreground">$</span>
-                      <Input
-                        id="grout_color"
-                        type="number"
-                        min="0"
-                        step="0.01"
-                        value={config.config_value}
-                        onChange={(e) => updatePricingConfig(config.id, { config_value: parseFloat(e.target.value) || 0 })}
-                        className="w-32"
-                        disabled={!isActive}
-                      />
-                    </div>
+                    <PriceInput
+                      id="grout_color"
+                      prefix="$"
+                      label={FLAT_RATE_LABEL[config.config_key] ?? 'Price'}
+                      value={config.config_value}
+                      impact={{ kind: 'config', key: config.config_key }}
+                      onCommit={(v) => updatePricingConfig(config.id, { config_value: v }, { quiet: true })}
+                      disabled={!isActive}
+                    />
                     <p className="text-xs text-muted-foreground">
                       Flat fee (no markup) • Client sees: <span className="font-medium text-primary">${inclGst.toFixed(2)}</span> incl. GST
                     </p>
@@ -494,19 +478,15 @@ export default function AdminPricingControl() {
                         )}
                       </div>
                     </div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-muted-foreground">$</span>
-                      <Input
-                        id="premium_carpet_stairs"
-                        type="number"
-                        min="0"
-                        step="0.01"
-                        value={config.config_value}
-                        onChange={(e) => updatePricingConfig(config.id, { config_value: parseFloat(e.target.value) || 0 })}
-                        className="w-32"
-                        disabled={!isActive}
-                      />
-                    </div>
+                    <PriceInput
+                      id="premium_carpet_stairs"
+                      prefix="$"
+                      label={FLAT_RATE_LABEL[config.config_key] ?? 'Price'}
+                      value={config.config_value}
+                      impact={{ kind: 'config', key: config.config_key }}
+                      onCommit={(v) => updatePricingConfig(config.id, { config_value: v }, { quiet: true })}
+                      disabled={!isActive}
+                    />
                     <p className="text-xs text-muted-foreground">
                       Flat fee for stair carpet upgrade • Client sees: <span className="font-medium text-primary">${inclGst.toFixed(2)}</span> incl. GST
                     </p>
@@ -538,19 +518,15 @@ export default function AdminPricingControl() {
                         )}
                       </div>
                     </div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-muted-foreground">$</span>
-                      <Input
-                        id="stair_lvp_upgrade"
-                        type="number"
-                        min="0"
-                        step="0.01"
-                        value={config.config_value}
-                        onChange={(e) => updatePricingConfig(config.id, { config_value: parseFloat(e.target.value) || 0 })}
-                        className="w-32"
-                        disabled={!isActive}
-                      />
-                    </div>
+                    <PriceInput
+                      id="stair_lvp_upgrade"
+                      prefix="$"
+                      label={FLAT_RATE_LABEL[config.config_key] ?? 'Price'}
+                      value={config.config_value}
+                      impact={{ kind: 'config', key: config.config_key }}
+                      onCommit={(v) => updatePricingConfig(config.id, { config_value: v }, { quiet: true })}
+                      disabled={!isActive}
+                    />
                     <p className="text-xs text-muted-foreground">
                       LVP with custom flush nosings • Client sees: <span className="font-medium text-primary">${inclGst.toFixed(2)}</span> incl. GST
                     </p>
@@ -582,19 +558,15 @@ export default function AdminPricingControl() {
                         )}
                       </div>
                     </div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-muted-foreground">$</span>
-                      <Input
-                        id="stair_premium_lvp_upgrade"
-                        type="number"
-                        min="0"
-                        step="0.01"
-                        value={config.config_value}
-                        onChange={(e) => updatePricingConfig(config.id, { config_value: parseFloat(e.target.value) || 0 })}
-                        className="w-32"
-                        disabled={!isActive}
-                      />
-                    </div>
+                    <PriceInput
+                      id="stair_premium_lvp_upgrade"
+                      prefix="$"
+                      label={FLAT_RATE_LABEL[config.config_key] ?? 'Price'}
+                      value={config.config_value}
+                      impact={{ kind: 'config', key: config.config_key }}
+                      onCommit={(v) => updatePricingConfig(config.id, { config_value: v }, { quiet: true })}
+                      disabled={!isActive}
+                    />
                     <p className="text-xs text-muted-foreground">
                       Premium LVP with custom flush nosings • Client sees: <span className="font-medium text-primary">${inclGst.toFixed(2)}</span> incl. GST
                     </p>
@@ -626,19 +598,15 @@ export default function AdminPricingControl() {
                         )}
                       </div>
                     </div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-muted-foreground">$</span>
-                      <Input
-                        id="premium_underpad_stairs"
-                        type="number"
-                        min="0"
-                        step="0.01"
-                        value={config.config_value}
-                        onChange={(e) => updatePricingConfig(config.id, { config_value: parseFloat(e.target.value) || 0 })}
-                        className="w-32"
-                        disabled={!isActive}
-                      />
-                    </div>
+                    <PriceInput
+                      id="premium_underpad_stairs"
+                      prefix="$"
+                      label={FLAT_RATE_LABEL[config.config_key] ?? 'Price'}
+                      value={config.config_value}
+                      impact={{ kind: 'config', key: config.config_key }}
+                      onCommit={(v) => updatePricingConfig(config.id, { config_value: v }, { quiet: true })}
+                      disabled={!isActive}
+                    />
                     <p className="text-xs text-muted-foreground">
                       Flat fee for stair underpad upgrade • Client sees: <span className="font-medium text-primary">${inclGst.toFixed(2)}</span> incl. GST
                     </p>
@@ -771,13 +739,13 @@ export default function AdminPricingControl() {
               </Dialog>
             </div>
           </CardHeader>
-          <CardContent>
+          <CardContent className="[&>div.relative]:max-h-[70vh]">
             <Table>
-              <TableHeader>
+              <TableHeader className="sticky top-0 z-10 bg-card shadow-[0_1px_0_hsl(var(--border))]">
                 <TableRow>
                   <TableHead>Material</TableHead>
-                  <TableHead>Base Cost</TableHead>
-                  <TableHead>Customer Price</TableHead>
+                  <TableHead className="text-right">Base cost</TableHead>
+                  <TableHead className="text-right">Customer price</TableHead>
                   <TableHead>Unit</TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead className="text-right">Actions</TableHead>
@@ -802,23 +770,20 @@ export default function AdminPricingControl() {
                         </div>
                       </TableCell>
                       <TableCell>
-                        <div className="flex items-center gap-2">
-                          <span className="text-muted-foreground">$</span>
-                          <Input
-                            type="number"
-                            min="0"
-                            step="0.01"
-                            value={material.cost_per_unit}
-                            onChange={(e) => updateMaterial(material.id, { cost_per_unit: parseFloat(e.target.value) || 0 })}
-                            className="w-24"
-                          />
-                        </div>
+                        <PriceInput
+                          prefix="$"
+                          label={`${material.name} base cost`}
+                          value={material.cost_per_unit}
+                          impact={{ kind: 'material', key: material.material_key }}
+                          onCommit={(v) => updateMaterial(material.id, { cost_per_unit: v }, { quiet: true })}
+                          className="justify-end"
+                        />
                       </TableCell>
-                      <TableCell>
-                        <span className="font-semibold text-primary">
+                      <TableCell className="text-right">
+                        <span className="font-semibold tabular-nums text-primary">
                           ${customerPrice.toFixed(2)}
                         </span>
-                        <span className="text-xs text-muted-foreground ml-1">
+                        <span className="block text-xs text-muted-foreground">
                           ({NO_MARKUP_MATERIALS.has(material.material_key) ? 'incl. GST, no markup' : `incl. ${getMarkupPercentage() * 100}% + GST`})
                         </span>
                       </TableCell>
@@ -1003,11 +968,12 @@ export default function AdminPricingControl() {
                 <p className="text-sm">Add fees like installation, delivery, or percentage-based costs</p>
               </div>
             ) : (
+              <div className="[&>div.relative]:max-h-[70vh]">
               <Table>
-                <TableHeader>
+                <TableHeader className="sticky top-0 z-10 bg-card shadow-[0_1px_0_hsl(var(--border))]">
                   <TableRow>
                     <TableHead>Name</TableHead>
-                    <TableHead>Cost</TableHead>
+                    <TableHead className="text-right">Cost</TableHead>
                     <TableHead>Type</TableHead>
                     <TableHead>Applies To</TableHead>
                     <TableHead>Visibility</TableHead>
@@ -1027,17 +993,13 @@ export default function AdminPricingControl() {
                         </div>
                       </TableCell>
                       <TableCell>
-                        <div className="flex items-center gap-2">
-                          <span className="text-muted-foreground">$</span>
-                          <Input
-                            type="number"
-                            min="0"
-                            step="0.01"
-                            value={item.cost}
-                            onChange={(e) => updateLineItem(item.id, { cost: parseFloat(e.target.value) || 0 })}
-                            className="w-24"
-                          />
-                        </div>
+                        <PriceInput
+                          prefix="$"
+                          label={`${item.name} cost`}
+                          value={item.cost}
+                          onCommit={(v) => updateLineItem(item.id, { cost: v }, { quiet: true })}
+                          className="justify-end"
+                        />
                       </TableCell>
                       <TableCell>
                         <Select
@@ -1107,6 +1069,7 @@ export default function AdminPricingControl() {
                   ))}
                 </TableBody>
               </Table>
+              </div>
             )}
           </CardContent>
         </Card>
