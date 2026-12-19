@@ -331,7 +331,7 @@ describe('migration 0006 quote_lines', () => {
     expect(types.includes('app_role: ["admin", "user", "staff"]'), 'Constants.app_role').toBe(true);
     expect(/is_staff:\s*\{\s*Args:\s*\{\s*_user_id:\s*string;?\s*\}\s*;?\s*Returns:\s*boolean/.test(types), 'is_staff fn').toBe(true);
     expect(/buyer_can_see_line:\s*\{\s*Args:\s*\{\s*_line_id:\s*string;?\s*\}\s*;?\s*Returns:\s*boolean/.test(types), 'buyer_can_see_line fn').toBe(true);
-    const rpc = /get_my_quote_lines: \{\n\s+Args: never\n\s+Returns: \{\n([\s\S]*?)\n\s+\}\[\]/.exec(types);
+    const rpc = /get_my_quote_lines: \{\n\s+Args: (?:never|Record<PropertyKey, never>)\n\s+Returns: \{\n([\s\S]*?)\n\s+\}\[\]/.exec(types);
     expect(rpc !== null, 'get_my_quote_lines fn').toBe(true);
     const rpcCols = rpc![1].split('\n').map((l) => l.trim().split(':')[0]);
     expect([...rpcCols].sort()).toEqual([...BUYER_COLUMNS].sort());

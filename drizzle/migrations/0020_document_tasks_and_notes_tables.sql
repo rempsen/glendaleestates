@@ -1,0 +1,2 @@
+COMMENT ON TABLE public.follow_up_tasks IS 'Staff follow-up tasks per submission (0018). Staff and admins only; buyers have no access.';
+COMMENT ON TABLE public.quote_notes IS 'Staff notes timeline per submission (0019). Staff and admins only; buyer-visible notes reach buyers only through outputs.';

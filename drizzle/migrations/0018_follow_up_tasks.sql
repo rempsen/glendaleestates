@@ -101,9 +101,12 @@ $$;
 -- Backfill: one task per JSON follow-up (custom_pricing.followUps). Idempotent through legacy_id; the JSON is left as is.
 -- Malformed entries are tolerated: a non-array list yields nothing, an entry without text is skipped, a missing id
 -- falls back to its 1-based position, `done` / `clientVisible` count only when they are JSON true.
-INSERT INTO public.follow_up_tasks (submission_id, title, status, client_visible, created_by, legacy_id)
+-- A note longer than 300 characters gets a shortened title, trimmed again after the cut (a cut that lands on a space
+-- would otherwise fail follow_up_tasks_title_check), and its full original text is kept in details.
+INSERT INTO public.follow_up_tasks (submission_id, title, details, status, client_visible, created_by, legacy_id)
 SELECT bs.id,
-       left(btrim(f.value ->> 'text'), 300),
+       btrim(left(btrim(f.value ->> 'text'), 300)),
+       CASE WHEN char_length(btrim(f.value ->> 'text')) > 300 THEN btrim(f.value ->> 'text') END,
        CASE WHEN f.value -> 'done' = 'true'::jsonb THEN 'done' ELSE 'open' END,
        coalesce(f.value -> 'clientVisible' = 'true'::jsonb, false),
        NULL,

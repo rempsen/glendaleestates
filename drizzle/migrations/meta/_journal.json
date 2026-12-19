@@ -141,6 +141,13 @@
       "when": 1796400100000,
       "tag": "0019_console_notes",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1797718707291,
+      "tag": "0020_document_tasks_and_notes_tables",
+      "breakpoints": true
     }
   ]
 }

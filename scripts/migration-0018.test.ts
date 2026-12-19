@@ -84,13 +84,36 @@ describe('migration 0018 follow_up_tasks', () => {
   test('backfill: from custom_pricing.followUps, tolerant of bad JSON, keyed on legacy_id, never touches the JSON', () => {
     const ins = stmts.find((s) => s.startsWith('INSERT INTO public.follow_up_tasks')) ?? '';
     expect(ins).toContain("jsonb_typeof(bs.custom_pricing -> 'followUps') = 'array'");
-    expect(ins).toContain("left(btrim(f.value ->> 'text'), 300)");
+    expect(ins).toContain("btrim(left(btrim(f.value ->> 'text'), 300)),");
     expect(ins).toContain("CASE WHEN f.value -> 'done' = 'true'::jsonb THEN 'done' ELSE 'open' END");
     expect(ins).toContain("coalesce(f.value -> 'clientVisible' = 'true'::jsonb, false)");
     expect(ins).toContain("bs.id::text || ':' || coalesce(nullif(f.value ->> 'id', ''), 'idx' || f.ord::text)");
     expect(ins).toContain("btrim(coalesce(f.value ->> 'text', '')) <> ''");
     expect(ins).toMatch(/ON CONFLICT \(legacy_id\) DO NOTHING$/);
     expect(all).not.toMatch(/UPDATE public\.buyer_selections|DELETE FROM/i);
+  });
+
+  test('backfill: a long note cut on a space still passes the title check, and its full text is kept in details', () => {
+    const ins = stmts.find((s) => s.startsWith('INSERT INTO public.follow_up_tasks')) ?? '';
+    expect(ins).toContain('(submission_id, title, details, status, client_visible, created_by, legacy_id)');
+    // The title is trimmed again AFTER the cut: no bare left(...) may be selected as the title.
+    expect(ins).toContain(`SELECT bs.id, btrim(left(btrim(f.value ->> 'text'), ${TASK_TITLE_MAX})),`);
+    expect(ins).not.toMatch(/SELECT bs\.id, left\(/);
+    expect(ins).toContain(
+      `CASE WHEN char_length(btrim(f.value ->> 'text')) > ${TASK_TITLE_MAX} THEN btrim(f.value ->> 'text') END,`,
+    );
+    // The same expression in TypeScript, on the shape that failed (character 300 is a space).
+    const btrim = (v: string) => v.replace(/^ +| +$/g, '');
+    const title = (text: string) => btrim(btrim(text).slice(0, TASK_TITLE_MAX));
+    const details = (text: string) => (btrim(text).length > TASK_TITLE_MAX ? btrim(text) : null);
+    const passesCheck = (t: string) => t === btrim(t) && t.length >= 1 && t.length <= TASK_TITLE_MAX;
+    const long = `${'x'.repeat(TASK_TITLE_MAX - 1)} and the rest of a long follow-up note`;
+    expect(passesCheck(btrim(long).slice(0, TASK_TITLE_MAX))).toBe(false); // the old expression
+    expect(passesCheck(title(long))).toBe(true);
+    expect(title(long)).toBe('x'.repeat(TASK_TITLE_MAX - 1));
+    expect(details(long)).toBe(long);
+    expect(details('  short note ')).toBeNull();
+    expect(title('  short note ')).toBe('short note');
   });
 
   test('journal entry 18 follows 17; snapshot 0018 chains from the last snapshot (0016; 0017 has none)', () => {
