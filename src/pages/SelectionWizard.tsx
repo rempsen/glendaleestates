@@ -558,7 +558,7 @@ export default function SelectionWizard() {
             upgradeInterests: selections.upgradeInterests,
           },
           { lines: quoteLines, gstRate: quotePricing.gstRate },
-          { returnBase64: true, saveToFile: false }
+          { returnBase64: true, saveToFile: false, kind: 'summary', footerLabel: 'Submitted selections' }
         );
         pdfBase64 = typeof pdfResult === 'string' ? pdfResult : null;
         console.log('PDF generated for HubSpot:', pdfBase64 ? 'success' : 'empty');

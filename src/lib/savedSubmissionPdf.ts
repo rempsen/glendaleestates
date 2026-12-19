@@ -46,7 +46,7 @@ export async function loadSavedSubmissionContext(id: string) {
 export async function generateSavedSubmissionPdf(id: string, saveToFile = false, staff = false): Promise<string> {
   const { s, lines, linesSource, gstRate } = await loadSavedSubmissionContext(id);
   const result = await generateBuyerPreviewPDF(toBuyerPdfSelections(s), { lines, gstRate }, {
-    saveToFile, returnBase64: true,
+    saveToFile, returnBase64: true, kind: 'summary',
     footerLabel: staff ? 'STAFF COPY — Contains internal notes' : `Submitted selections — ${s.status || 'submitted'}`,
     staffRecord: staff ? { submittedAt: s.created_at, status: s.status, adminNotes: (s as any).admin_notes, salesComments: s.sales_comments, areaInternalNotes: internalAreaNotes(s.area_upgrades as never) } : undefined,
     sourceNote: staff && linesSource !== 'db' ? GENERATED_LINES_NOTE : undefined,
@@ -61,7 +61,7 @@ export async function generateSavedSubmissionPdf(id: string, saveToFile = false,
  */
 export async function generateBuyerQuotePdf(header: MyQuoteHeader, lines: QuoteLine[], gstRate: number): Promise<void> {
   await generateBuyerPreviewPDF(buyerPdfSelectionsFromHeader(header), { lines, gstRate }, {
-    saveToFile: true, footerLabel: `Live quote — ${header.status || 'submitted'}`,
+    saveToFile: true, kind: 'summary', footerLabel: `Live quote — ${header.status || 'submitted'}`,
   });
 }
 
@@ -74,7 +74,8 @@ export async function generateSnapshotBuyerPdf(
   submission: Parameters<typeof toBuyerPdfSelections>[0], lines: QuoteLine[], gstRate: number, version: number,
 ): Promise<Blob> {
   const b64 = await generateBuyerPreviewPDF(toBuyerPdfSelections(submission), { lines, gstRate }, {
-    saveToFile: false, returnBase64: true, footerLabel: `Quote version ${version} — for signature`,
+    saveToFile: false, returnBase64: true, kind: 'quote_for_signature', quoteVersion: version,
+    footerLabel: `Quote version ${version} — for signature`,
   });
   if (typeof b64 !== 'string' || !b64) throw new Error('PDF generation returned no file');
   const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));

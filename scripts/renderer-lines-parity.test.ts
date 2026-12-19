@@ -2,7 +2,8 @@
 // cutover both printed the Phase 1 engine's totals; after it they print sumQuoteLines over the lines. This proves the
 // two agree to the cent on all nine live units, and pins the line-rendering rules (pending, notes, visibility).
 import { test, expect, describe } from 'bun:test';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import liveSubmissions from './fixtures/live-submissions.json';
 import pricingSnapshot from './fixtures/pricing-snapshot.json';
@@ -13,6 +14,9 @@ import {
 import { generateQuoteLines, countsInTotal, gstLabel, type QuoteLine } from '../supabase/functions/_shared/quoteLines.ts';
 import { buildLineRows, CountedHiddenLineError, LINE_COLUMNS, INCLUDED_AMOUNT_TEXT, type LineRow } from '../src/lib/lineRenderRows';
 import { savedSubmissionLines, GENERATED_LINES_NOTE } from '../src/lib/generateInputFromSelections';
+import { generateBuyerPreviewPDF } from '../src/lib/buyerPdfGenerator';
+import { buildPdfModel } from '../src/lib/pdf/model';
+import { nodeAssetLoader } from './lib/pdfNodeAssets';
 
 const pricing = pricingFromRows(pricingSnapshot as unknown as PricingSnapshot);
 const rows = liveSubmissions as unknown as SubmissionRow[];
@@ -279,7 +283,7 @@ describe('all-removed stored lines (fix round 1)', () => {
 
 describe('the two renderers carry no arithmetic of their own', () => {
   const src = (f: string) => readFileSync(join(import.meta.dir, '../src/lib', f), 'utf8');
-  for (const f of ['buyerPdfGenerator.ts', 'savedSubmissionPdf.ts', 'submissionWordExport.ts', 'submissionWordRows.ts']) {
+  for (const f of ['buyerPdfGenerator.ts', 'pdf/model.ts', 'savedSubmissionPdf.ts', 'submissionWordExport.ts', 'submissionWordRows.ts']) {
     test(f, () => {
       const s = src(f);
       for (const bad of ['computeUpgradeTotals', 'markup', '* 1.05', 'totalsInputFromSelections(', 'buildPremiumUpgradeRows', 'buildStandardSelectionRows']) {
@@ -293,15 +297,17 @@ describe('the two renderers carry no arithmetic of their own', () => {
     expect(readFileSync(join(root, 'src/lib/consoleActions.ts'), 'utf8')).toContain("case 'word_staff': await r.word(id, true)");
   });
   test('both renderers read lines through buildLineRows and the shared context', () => {
-    expect(src('buyerPdfGenerator.ts')).toContain('buildLineRows(');
+    expect(src('pdf/model.ts')).toContain('buildLineRows(');
+    expect(src('buyerPdfGenerator.ts')).toContain('buildPdfModel(');
     expect(src('submissionWordExport.ts')).toContain('buildLineRows(');
     expect(src('submissionWordExport.ts')).toContain('loadSavedSubmissionContext(');
     expect(src('savedSubmissionPdf.ts')).toContain("from('quote_lines')");
   });
 });
 
-describe('the real PDF renderer (jsPDF, uncompressed text)', () => {
-  const { generateBuyerPreviewPDF } = require('../src/lib/buyerPdfGenerator') as typeof import('../src/lib/buyerPdfGenerator');
+describe('the real PDF renderer (@react-pdf/renderer, text read back with pdftotext)', () => {
+  // React-PDF writes compressed streams with subset fonts, so the text is read back with poppler's pdftotext. Where
+  // pdftotext is missing the same assertions run against the document model (src/lib/pdf/model.ts) instead.
   const sel = { unitNumber: '31', firstName: 'A', lastName: 'B', upgradeInterests: {}, areaUpgrades: [] } as never;
   const lines = [
     line({ label: 'Counted line', amount: 1005, client_note: 'Buyer-visible note', internal_note: 'SECRET-INTERNAL-NOTE' }),
@@ -311,35 +317,35 @@ describe('the real PDF renderer (jsPDF, uncompressed text)', () => {
     // A counted window line keeps every totals row non-zero, so any "$0.00" could only come from the pending line.
     line({ label: 'Panel track', section: 'window_coverings', amount: 2680.5 }),
   ];
-  const esc = (t: string) => t.replace(/[()]/g, (c) => `\\${c}`); // PDF string escaping
-  const render = async (staff: boolean) => {
-    const warn = console.warn; console.warn = () => {}; // no Image() in bun: the logo load fails quietly
-    try {
-      const b64 = await generateBuyerPreviewPDF(sel, { lines, gstRate: GST }, {
-        returnBase64: true, saveToFile: false,
-        ...(staff ? { staffRecord: { status: 'submitted' }, sourceNote: GENERATED_LINES_NOTE } : { sourceNote: GENERATED_LINES_NOTE }),
-      });
-      return Buffer.from(b64 as string, 'base64').toString('latin1');
-    } finally { console.warn = warn; }
+  const pdftotext = Bun.which('pdftotext');
+  const render = async (staff: boolean): Promise<string> => {
+    const opts = staff ? { staffRecord: { status: 'submitted' }, sourceNote: GENERATED_LINES_NOTE } : { sourceNote: GENERATED_LINES_NOTE };
+    if (!pdftotext) {
+      const m = buildPdfModel({ selections: sel, quote: { lines, gstRate: GST }, kind: 'summary', staff: staff ? opts.staffRecord : undefined, sourceNote: opts.sourceNote });
+      return JSON.stringify(m);
+    }
+    const b64 = await generateBuyerPreviewPDF(sel, { lines, gstRate: GST }, { returnBase64: true, saveToFile: false, assetLoader: nodeAssetLoader, ...opts });
+    const dir = mkdtempSync(join(tmpdir(), 'pdf-parity-'));
+    const file = join(dir, 'out.pdf');
+    writeFileSync(file, Buffer.from(b64 as string, 'base64'));
+    const out = Bun.spawnSync([pdftotext, '-layout', file, '-']);
+    return out.stdout.toString().replace(/[ \t]+/g, ' ');
   };
   test('buyer copy: no internal note, no hidden or removed line, Pending not $0.00, no source note', async () => {
     const pdf = await render(false);
-    expect(pdf.includes('Counted line')).toBe(true);
-    expect(pdf.includes('Buyer-visible note')).toBe(true);
-    expect(pdf.includes('$1,005.00')).toBe(true);
-    expect(pdf.includes('Awaiting price')).toBe(true);
-    expect(pdf.includes('Pending')).toBe(true);
+    expect(pdf.startsWith('%PDF')).toBe(false); // text, not bytes
+    for (const want of ['Counted line', 'Buyer-visible note', '$1,005.00', 'Awaiting price', 'Pending']) expect(`${want}: ${pdf.includes(want)}`).toBe(`${want}: true`);
     expect(pdf.includes('$0.00')).toBe(false);
-    for (const bad of ['SECRET-INTERNAL-NOTE', 'HIDDEN-LINE', 'GONE-LINE', 'Internal notes', 'not yet itemised']) expect(pdf.includes(bad)).toBe(false);
-  });
-  test('staff copy: hidden line, internal-notes block and the generated-lines footer note; never a removed line', async () => {
+    for (const bad of ['SECRET-INTERNAL-NOTE', 'HIDDEN-LINE', 'GONE-LINE', 'Internal notes', 'not yet itemised', 'staff only']) expect(`${bad}: ${pdf.includes(bad)}`).toBe(`${bad}: false`);
+  }, 30000);
+  test('staff copy: hidden line, internal-notes block and the generated-lines note; never a removed line', async () => {
     const pdf = await render(true);
-    for (const want of ['HIDDEN-LINE', 'SECRET-INTERNAL-NOTE', esc('Internal notes (never printed for the buyer)'), esc('Generated from selections (not yet itemised)')]) expect(pdf.includes(want)).toBe(true);
+    for (const want of ['HIDDEN-LINE', 'SECRET-INTERNAL-NOTE', 'Internal notes (never printed for the buyer)', 'Generated from selections (not yet itemised)']) expect(`${want}: ${pdf.includes(want)}`).toBe(`${want}: true`);
     expect(pdf.includes('GONE-LINE')).toBe(false);
-    // The internal block comes after all buyer-safe content.
-    expect(pdf.indexOf('Total \\(incl. GST\\)')).toBeGreaterThan(0);
-    expect(pdf.indexOf('SECRET-INTERNAL-NOTE')).toBeGreaterThan(pdf.indexOf('Total \\(incl. GST\\)'));
-  });
+    // The internal pages come after all buyer-safe content.
+    expect(pdf.indexOf('Total incl. GST')).toBeGreaterThan(0);
+    expect(pdf.indexOf('SECRET-INTERNAL-NOTE')).toBeGreaterThan(pdf.indexOf('Total incl. GST'));
+  }, 30000);
 });
 
 describe('colour names (fix round 1): stored ids print as names, as Phase 1 resolveOptionName did', () => {

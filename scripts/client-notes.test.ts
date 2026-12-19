@@ -86,8 +86,8 @@ describe('clientNoteEntries is the PDF definition', () => {
     expect(clientNoteEntries(row)).toEqual([]);
   });
   test('the PDF renderer uses clientNoteEntries and no longer builds its own list', () => {
-    const pdf = src('src/lib/buyerPdfGenerator.ts');
-    expect(pdf).toContain('const commentEntries = clientNoteEntries(clientNoteSourceFromSelections(selections));');
+    const pdf = src('src/lib/pdf/model.ts');
+    expect(pdf).toContain('clientNoteEntries(clientNoteSourceFromSelections(s))');
     expect(pdf.includes('commentEntries.push')).toBe(false);
   });
 });

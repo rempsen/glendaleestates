@@ -8,7 +8,7 @@
  *   3. Admin HTML email body
  *   4. Admin CSV export
  *   5. HubSpot sync (sync-hubspot/index.ts)
- *   6. Buyer-facing PDF (buyerPdfGenerator.ts)
+ *   6. Buyer-facing PDF (src/lib/pdf/model.ts, which reads buyer notes through clientNotes.ts)
  *
  * Run:  bun scripts/audit-comment-coverage.ts
  * Exits non-zero if any expected field is missing in any pipeline stage.
@@ -19,6 +19,8 @@ import { readFileSync } from 'node:fs';
 type Stage = {
   label: string;
   path: string;
+  /** Read together with `path` (a stage whose fields are wired through a shared helper). */
+  extraPaths?: string[];
   // For each comment field, which token MUST appear in the file
   // (camelCase for TS payloads, snake_case for DB / HubSpot)
   needles: Record<string, string[]>;
@@ -80,7 +82,9 @@ const stages: Stage[] = [
   },
   {
     label: 'Buyer-facing PDF',
-    path: 'src/lib/buyerPdfGenerator.ts',
+    // The PDF model prints buyer notes via clientNoteEntries (clientNotes.ts) and the staff copy's salesComments itself.
+    path: 'src/lib/pdf/model.ts',
+    extraPaths: ['src/lib/clientNotes.ts'],
     needles: {
       lvpComments: ['lvpComments'],
       spcTileComments: ['spcTileComments'],
@@ -89,7 +93,7 @@ const stages: Stage[] = [
       salesComments: ['salesComments'],
       upgradeComments: ['upgradeComments'],
       upgradeInterestsNotes: ['upgradeInterestsNotes'],
-      areaUpgradeComments: ['u.comments'],
+      areaUpgradeComments: ['u.comments', 'clientAreaNotes'],
     },
   },
 ];
@@ -98,7 +102,7 @@ let failures = 0;
 const report: string[] = [];
 
 for (const stage of stages) {
-  const src = readFileSync(stage.path, 'utf8');
+  const src = [stage.path, ...(stage.extraPaths ?? [])].map((p) => readFileSync(p, 'utf8')).join('\n');
   for (const field of COMMENT_FIELDS) {
     const needles = stage.needles[field] ?? [];
     const found = needles.some(n => src.includes(n));
