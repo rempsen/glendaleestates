@@ -79,3 +79,14 @@ describe('shortcuts', () => {
     expect(ADD_TASK_EVENT).toBe('console:add-task');
   });
 });
+
+describe('palette search', () => {
+  test('textMatches: every word must start a word', () => {
+    const { textMatches, actionMatches } = require('../src/lib/commandRegistry');
+    expect(textMatches(['Download staff PDF'], 'down pdf')).toBe(true);
+    expect(textMatches(['Download staff PDF'], 'own')).toBe(false);
+    expect(textMatches(['Pricing queue'], '')).toBe(true);
+    expect(textMatches(['Add task', 'follow up'], 'follow')).toBe(true);
+    expect(actionMatches({ id: 'x', title: 'Add note', keywords: ['timeline'], run: () => {} }, 'time')).toBe(true);
+  });
+});

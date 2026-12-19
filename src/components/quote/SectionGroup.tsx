@@ -19,20 +19,29 @@ export interface SectionGroupProps {
   addMenu: ReactNode;
   /** Latest buyer response per line id. */
   reviews?: Map<string, LineReview>;
+  /** Opens the line inspector for a line. */
+  onOpen?: (line: StoredLine) => void;
+  /** Line currently open in the inspector. */
+  selectedId?: string | null;
 }
 
-export function SectionGroup({ section, lines, people, onPatch, onStatusChange, onRemove, onMove, addMenu, reviews }: SectionGroupProps) {
+export function SectionGroup({ section, lines, people, onPatch, onStatusChange, onRemove, onMove, addMenu, reviews, onOpen, selectedId }: SectionGroupProps) {
   return (
-    <section id={sectionAnchor(section)} aria-labelledby={`${sectionAnchor(section)}-h`} className="scroll-mt-4 rounded-lg border border-border bg-card p-3">
-      <div className="mb-2 flex items-center justify-between gap-2">
-        <h2 id={`${sectionAnchor(section)}-h`} className="text-sm font-semibold">
+    <section id={sectionAnchor(section)} aria-labelledby={`${sectionAnchor(section)}-h`} className="scroll-mt-4 rounded-lg border border-border bg-card px-3 pb-3 pt-2.5">
+      <div className="mb-2 flex min-h-9 items-center justify-between gap-2">
+        <h2 id={`${sectionAnchor(section)}-h`} className="flex items-baseline gap-2 text-sm font-semibold">
           {SECTION_LABELS[section]}
-          <span className="ml-2 font-normal text-muted-foreground">{lines.length ? `${lines.length} line${lines.length === 1 ? '' : 's'}` : 'No lines'}</span>
+          <span className="text-xs font-normal tabular-nums text-muted-foreground">{lines.length ? `${lines.length} line${lines.length === 1 ? '' : 's'}` : ''}</span>
         </h2>
         {addMenu}
       </div>
+      {lines.length === 0 && (
+        <p className="rounded-md border border-dashed border-border px-3 py-2.5 text-xs text-muted-foreground">
+          No lines in {SECTION_LABELS[section]} yet. Use Add line to price one.
+        </p>
+      )}
       {lines.length > 0 && (
-        <ul className="space-y-2">
+        <ul className="space-y-1.5">
           {lines.map((l, i) => (
             <LineRow
               key={l.id}
@@ -45,6 +54,8 @@ export function SectionGroup({ section, lines, people, onPatch, onStatusChange, 
               canMoveUp={i > 0}
               canMoveDown={i < lines.length - 1}
               review={reviews?.get(l.id)}
+              onOpen={onOpen ? () => onOpen(l) : undefined}
+              selected={selectedId === l.id}
             />
           ))}
         </ul>

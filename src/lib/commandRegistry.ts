@@ -108,3 +108,15 @@ export const isMacPlatform = (platform: string | undefined | null): boolean => /
 
 /** Window event the tasks panel listens for (Add task from the palette). */
 export const ADD_TASK_EVENT = 'console:add-task';
+/** Window event the notes timeline listens for (Add note from the palette or its shortcut). */
+export const ADD_NOTE_EVENT = 'console:add-note';
+
+/** Every query word starts a word of the text, case-insensitive ("down pdf" matches "Download staff PDF"). */
+export function textMatches(texts: ReadonlyArray<string | null | undefined>, query: string): boolean {
+  const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return true;
+  const hay = texts.filter(Boolean).join(' ').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+  return words.every((w) => hay.some((h) => h.startsWith(w)));
+}
+
+export const actionMatches = (a: CommandAction, query: string): boolean => textMatches([a.title, ...(a.keywords ?? [])], query);

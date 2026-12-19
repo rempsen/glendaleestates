@@ -33,15 +33,19 @@ export interface AddLineMenuProps {
   /** True while lines load: createLine must not run (useQuoteLines review rule). */
   disabled: boolean;
   onCreate: (draft: LineDraft) => void;
+  /** Bumped by the command palette ("Add line") to open this section's menu. */
+  openSignal?: number;
 }
 
-export function AddLineMenu({ section, source, baseSpec, people, recipients, disabled, onCreate }: AddLineMenuProps) {
+export function AddLineMenu({ section, source, baseSpec, people, recipients, disabled, onCreate, openSignal }: AddLineMenuProps) {
   const [kind, setKind] = useState<AddKind | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  useEffect(() => { if (openSignal && !disabled) setMenuOpen(true); }, [openSignal, disabled]);
   return (
     <>
-      <DropdownMenu>
+      <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
         <DropdownMenuTrigger asChild>
-          <Button type="button" variant="outline" size="sm" disabled={disabled} aria-label={`Add line to ${SECTION_LABELS[section]}`}>
+          <Button type="button" variant="ghost" size="sm" className="h-8 px-2 text-primary hover:bg-primary/10 hover:text-primary" disabled={disabled} aria-label={`Add line to ${SECTION_LABELS[section]}`}>
             <Plus className="mr-1 h-4 w-4" />Add line
           </Button>
         </DropdownMenuTrigger>
